@@ -1,0 +1,59 @@
+package kz.siva.app.platform
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.CalendarContract
+import android.widget.Toast
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import com.russhwolf.settings.Settings
+import com.russhwolf.settings.SharedPreferencesSettings
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.engine.okhttp.OkHttp
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.atTime
+import kotlinx.datetime.toInstant
+import kz.siva.app.data.SivaDb
+import kz.siva.app.logic.AlmatyDate
+import kz.siva.app.net.TokenStore
+import org.koin.dsl.module
+
+class AndroidPlatformActions(private val ctx: Context) : PlatformActions {
+    private fun start(i: Intent): Boolean = try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: ActivityNotFoundException) { false }
+
+    override fun openUrl(url: String) {
+        if (!start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))) Toast.makeText(ctx, url, Toast.LENGTH_LONG).show()
+    }
+
+    override fun share(text: String) {
+        start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+    }
+
+    override fun addToCalendar(title: String, date: LocalDate, time: String?, place: String?) {
+        val i = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI).putExtra(CalendarContract.Events.TITLE, title)
+        val t = time?.take(5)?.takeIf { AlmatyDate.isHm(it) }
+        if (t != null) {
+            val start = date.atTime(LocalTime.parse(t)).toInstant(AlmatyDate.ZONE).toEpochMilliseconds()
+            i.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + 3_600_000)
+        } else {
+            i.putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true).putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, date.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds())
+        }
+        place?.let { i.putExtra(CalendarContract.Events.EVENT_LOCATION, it) }
+        if (!start(i)) openUrl(AlmatyDate.googleCalendarUrl(title, date, t, location = place))
+    }
+}
+
+/** everything the shared graph needs from Android */
+fun androidModule(ctx: Context, env: AppEnv) = module {
+    single { env }
+    single<Settings> { SharedPreferencesSettings(ctx.getSharedPreferences("siva.settings", Context.MODE_PRIVATE)) }
+    single<TokenStore> { AndroidTokenStore(ctx) }
+    single<HttpClientEngine> { OkHttp.create() }
+    single<RoomDatabase.Builder<SivaDb>> { Room.databaseBuilder<SivaDb>(ctx, ctx.getDatabasePath("siva.db").absolutePath) }
+    single<PlatformActions> { AndroidPlatformActions(ctx) }
+}

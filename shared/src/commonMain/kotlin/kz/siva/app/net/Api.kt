@@ -1,0 +1,108 @@
+package kz.siva.app.net
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.header
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.request.url
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpMethod
+import io.ktor.http.contentType
+import io.ktor.http.content.OutgoingContent
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.json.JsonElement
+
+/** Where the session token lives: Android Keystore / iOS Keychain; a fake in tests. */
+interface TokenStore {
+    val signedIn: StateFlow<Boolean>
+    fun get(): String?
+    fun set(token: String?)
+}
+
+/** A failed call: [status] 0 = no network. [code] is the server's error code ("email_not_verified", "bad_origin" …),
+    [message] its kk/ru text, shown to the student as is. */
+class ApiException(val status: Int, val code: String, override val message: String) : Exception(message) {
+    val offline get() = status == 0
+    val unauthorized get() = status == 401
+}
+
+/** what the client needs from the app: where the API is and which language errors should come in */
+interface ApiEnv {
+    val baseUrl: String
+    val serverLang: String
+}
+
+/**
+ * The session as the web has it: the server sets `sh_session` in Set-Cookie; the client keeps the value in
+ * [TokenStore] and sends it back as a Cookie header itself (no cookie jar, so the Secure flag over a local http
+ * backend does not matter and iOS' shared cookie storage is not involved). Sliding refreshes arrive the same way.
+ * Writes carry `Origin: <base url>` — auth.Write rejects writes whose Origin host is not in ALLOWED_HOSTS (CSRF guard).
+ */
+class Api(private val tokens: TokenStore, private val env: ApiEnv, engine: HttpClientEngine) {
+    private val http = HttpClient(engine) {
+        expectSuccess = false
+        followRedirects = false
+        install(HttpTimeout) { connectTimeoutMillis = 10_000; requestTimeoutMillis = 30_000; socketTimeoutMillis = 20_000 }
+    }
+
+    val baseUrl get() = env.baseUrl
+
+    suspend fun get(path: String): String = call(HttpMethod.Get, path, null)
+    suspend fun post(path: String, body: JsonElement? = null): String = call(HttpMethod.Post, path, body?.toString() ?: "{}")
+    suspend fun patch(path: String, body: JsonElement): String = call(HttpMethod.Patch, path, body.toString())
+    suspend fun put(path: String, body: JsonElement): String = call(HttpMethod.Put, path, body.toString())
+    suspend fun delete(path: String, body: JsonElement? = null): String = call(HttpMethod.Delete, path, body?.toString())
+
+    /** a raw body (multipart uploads in phase 2) */
+    suspend fun send(path: String, method: HttpMethod, body: OutgoingContent): String = call(method, path, null) { setBody(body) }
+
+    private suspend fun call(method: HttpMethod, path: String, json: String?, extra: HttpRequestBuilder.() -> Unit = {}): String {
+        val res: HttpResponse = try {
+            http.request {
+                this.method = method
+                url(env.baseUrl + path)
+                header("Accept", "application/json")
+                header("Accept-Language", env.serverLang)
+                header("User-Agent", "SIVA-App")
+                if (method != HttpMethod.Get && method != HttpMethod.Head) header("Origin", env.baseUrl)
+                tokens.get()?.let { header("Cookie", "$COOKIE=$it") }
+                if (json != null) { contentType(ContentType.Application.Json); setBody(json) }
+                extra()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw ApiException(0, "offline", offline())
+        }
+        captureSession(res)
+        val text = runCatching { res.bodyAsText() }.getOrDefault("")
+        val status = res.status.value
+        if (status in 200..299) return text
+        if (status == 401) tokens.set(null)
+        val info = runCatching { ApiJson.decodeFromString(ErrorBody.serializer(), text).error }.getOrNull()
+        throw ApiException(status, info?.code?.ifBlank { null } ?: "http_$status", info?.message?.ifBlank { null } ?: fallback(status))
+    }
+
+    private fun captureSession(res: HttpResponse) {
+        for (h in res.headers.getAll("Set-Cookie").orEmpty()) {
+            val first = h.substringBefore(';')
+            if (!first.startsWith("$COOKIE=")) continue
+            val value = first.removePrefix("$COOKIE=")
+            val expired = Regex("(?i)max-age=(-?\\d+)").find(h)?.groupValues?.get(1)?.toIntOrNull()?.let { it <= 0 } ?: false
+            tokens.set(if (value.isEmpty() || expired) null else value)
+        }
+        // Mini-App style refresh header (Bearer clients); harmless when absent
+        res.headers["X-Session-Token"]?.takeIf { it.isNotBlank() }?.let { tokens.set(it) }
+    }
+
+    private fun fallback(status: Int) = if (env.serverLang == "ru") "Ошибка сервера ($status). Повторите позже." else "Сервер қатесі ($status). Кейінірек қайталаңыз."
+    private fun offline() = if (env.serverLang == "ru") "Нет связи с сервером. Проверьте интернет." else "Серверге қосылу мүмкін болмады. Интернетті тексеріңіз."
+
+    companion object { const val COOKIE = "sh_session" }
+}

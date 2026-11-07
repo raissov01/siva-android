@@ -1,0 +1,90 @@
+package kz.siva.app.net
+
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kz.siva.app.data.AccountRepository
+
+/** a scripted server: each request gets the next answer; requests are recorded */
+class Script {
+    val requests = mutableListOf<HttpRequestData>()
+    private val answers = ArrayDeque<MockRequestHandleScope.(HttpRequestData) -> HttpResponseData>()
+    fun answer(status: Int = 200, body: String = "{}", vararg headers: Pair<String, String>) {
+        answers.addLast { respond(body, HttpStatusCode.fromValue(status), headersOf(*headers.map { it.first to listOf(it.second) }.toTypedArray())) }
+    }
+    fun fail() { answers.addLast { throw RuntimeException("no network") } }
+    val engine = MockEngine { req -> requests += req; val a = answers.removeFirstOrNull() ?: error("no answer queued"); a(req) }
+}
+
+fun HttpRequestData.text(): String = (body as? TextContent)?.text ?: ""
+
+class ApiTest {
+    private val base = "http://127.0.0.1:8080"
+    private val script = Script()
+    private val tokens = FakeTokens()
+    private val api = Api(tokens, FakeEnv(base, "ru"), script.engine)
+
+    @Test fun loginStoresCookieAndSendsItBackWithOrigin() = runTest {
+        script.answer(body = """{"user":{"id":7,"email":"a@b.kz","role":"student"},"needsConsent":true}""",
+            headers = arrayOf(HttpHeaders.SetCookie to "sh_session=abc.def; Path=/; Max-Age=7776000; HttpOnly; Secure; SameSite=Lax"))
+        script.answer(body = """{"user":{"id":7},"needsConsent":false,"inboxUnread":3}""")
+        val acc = AccountRepository(api, tokens)
+        assertTrue(acc.login("a@b.kz", "secret123").needsConsent)
+        assertEquals("abc.def", tokens.get())
+        val login = script.requests[0]
+        assertEquals(base, login.headers["Origin"])
+        assertEquals("ru", login.headers["Accept-Language"])
+        assertNull(login.headers["Cookie"])
+        assertTrue(login.text().contains("\"email\":\"a@b.kz\""))
+        assertEquals(3, acc.refreshMe().inboxUnread)
+        val me = script.requests[1]
+        assertEquals("sh_session=abc.def", me.headers["Cookie"])
+        assertNull(me.headers["Origin"], "GET carries no Origin")
+    }
+
+    @Test fun slidingRefreshReplacesTokenAndExpiryClearsIt() = runTest {
+        tokens.set("old")
+        script.answer(headers = arrayOf(HttpHeaders.SetCookie to "sh_session=new; Path=/; Max-Age=100"))
+        api.get("/api/me"); assertEquals("new", tokens.get())
+        script.answer(headers = arrayOf(HttpHeaders.SetCookie to "sh_session=; Path=/; Max-Age=0"))
+        api.post("/api/auth/logout"); assertNull(tokens.get())
+    }
+
+    @Test fun errorsCarryServerCodeAndMessage() = runTest {
+        script.answer(403, """{"error":{"code":"email_not_verified","message":"Подтвердите адрес"}}""")
+        try { api.post("/api/auth/email/login", buildJsonObject { put("email", "x@y.kz") }); fail() } catch (e: ApiException) {
+            assertEquals(403, e.status); assertEquals("email_not_verified", e.code); assertEquals("Подтвердите адрес", e.message)
+        }
+    }
+
+    @Test fun unauthorizedDropsTheSession() = runTest {
+        tokens.set("t")
+        script.answer(401, """{"error":{"code":"unauthorized","message":"m"}}""")
+        try { api.get("/api/me/inbox"); fail() } catch (e: ApiException) { assertTrue(e.unauthorized) }
+        assertNull(tokens.get())
+    }
+
+    @Test fun nonJsonErrorFallsBack() = runTest {
+        script.answer(502, "<html>bad gateway</html>")
+        try { api.get("/api/content"); fail() } catch (e: ApiException) { assertEquals("http_502", e.code); assertTrue(e.message.contains("502")) }
+    }
+
+    @Test fun offlineIsStatusZero() = runTest {
+        script.fail()
+        try { api.get("/api/content"); fail() } catch (e: ApiException) { assertTrue(e.offline) }
+    }
+}

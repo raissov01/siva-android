@@ -1,0 +1,209 @@
+package kz.siva.app.data
+
+import kz.siva.app.platform.nowMs
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kz.siva.app.net.Api
+import kz.siva.app.net.ApiException
+import kz.siva.app.net.ApiJson
+import kz.siva.app.net.AppConfig
+import kz.siva.app.net.Content
+import kz.siva.app.net.InboxPage
+import kz.siva.app.net.InboxReadResp
+import kz.siva.app.net.MeResp
+import kz.siva.app.net.TokenStore
+import kotlinx.coroutines.IO
+
+/** The feed (GET /api/content), like lib/content-client.ts: the last good copy is shown at once (Room), refreshed in
+    the background; a failed refresh keeps what is shown. */
+interface ContentSource {
+    val content: StateFlow<Content>
+    val refreshing: StateFlow<Boolean>
+    val error: StateFlow<ApiException?>
+    suspend fun refresh()
+}
+
+class ContentRepository(private val api: Api, private val cache: CacheDao) : ContentSource {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _content = MutableStateFlow(Content.EMPTY)
+    override val content = _content.asStateFlow()
+    private val _refreshing = MutableStateFlow(false)
+    override val refreshing = _refreshing.asStateFlow()
+    private val _error = MutableStateFlow<ApiException?>(null)
+    override val error = _error.asStateFlow()
+    private val _config = MutableStateFlow(AppConfig())
+    val config = _config.asStateFlow()
+    private val lock = Mutex()
+    var fetchedAt = 0L; private set
+
+    init {
+        scope.launch {
+            cache.get(KEY)?.let { b -> runCatching { Content.parse(b.json) }.getOrNull()?.let { if (_content.value.source == "loading") { _content.value = it; fetchedAt = b.at } } }
+            cache.get(KEY_CONFIG)?.let { b -> runCatching { ApiJson.decodeFromString(AppConfig.serializer(), b.json) }.getOrNull()?.let { _config.value = it } }
+        }
+    }
+
+    override suspend fun refresh() {
+        lock.withLock {
+            _refreshing.value = true
+            try {
+                val body = api.get("/api/content")
+                val parsed = runCatching { Content.parse(body) }.getOrElse { throw ApiException(200, "bad_shape", "Content unavailable") }
+                _content.value = parsed
+                fetchedAt = nowMs()
+                cache.put(CacheBlob(KEY, body, fetchedAt))
+                _error.value = null
+                runCatching {
+                    val cfg = api.get("/api/config")
+                    _config.value = ApiJson.decodeFromString(AppConfig.serializer(), cfg)
+                    cache.put(CacheBlob(KEY_CONFIG, cfg, fetchedAt))
+                }
+            } catch (e: ApiException) {
+                _error.value = e
+                if (_content.value.source == "loading") _content.value = Content.EMPTY.copy(source = "unavailable")
+            } finally {
+                _refreshing.value = false
+            }
+        }
+    }
+
+    fun refreshQuietly() { scope.launch { refresh() } }
+    val stale get() = nowMs() - fetchedAt > 5 * 60_000
+
+    companion object { const val KEY = "content.v1"; const val KEY_CONFIG = "config.v1" }
+}
+
+/** Account: email sign-in, consent, profile, logout, delete (docs/ACCOUNTS.md, docs/api/email-auth.md). */
+class AccountRepository(private val api: Api, private val tokens: TokenStore) {
+    private val _me = MutableStateFlow<MeResp?>(null)
+    /** null = not loaded yet; MeResp(user = null) = signed out */
+    val me: StateFlow<MeResp?> = _me.asStateFlow()
+    val signedIn: StateFlow<Boolean> get() = tokens.signedIn
+
+    suspend fun refreshMe(): MeResp {
+        val r = ApiJson.decodeFromString(MeResp.serializer(), api.get("/api/me"))
+        if (r.user == null) tokens.set(null)
+        _me.value = r
+        return r
+    }
+
+    private fun session(body: String): MeResp {
+        val r = ApiJson.decodeFromString(MeResp.serializer(), body)
+        _me.value = r.copy(inboxUnread = _me.value?.inboxUnread ?: 0)
+        return r
+    }
+
+    suspend fun login(email: String, password: String): MeResp =
+        session(api.post("/api/auth/email/login", buildJsonObject { put("email", email.trim()); put("password", password) }))
+
+    suspend fun register(email: String, password: String, lang: String) {
+        api.post("/api/auth/email/register", buildJsonObject { put("email", email.trim()); put("password", password); put("lang", lang) })
+    }
+
+    suspend fun verify(email: String, code: String, password: String): MeResp =
+        session(api.post("/api/auth/email/verify", buildJsonObject { put("email", email.trim()); put("code", code.trim()); put("password", password) }))
+
+    suspend fun resend(email: String, purpose: String = "verify_email") {
+        api.post("/api/auth/email/resend", buildJsonObject { put("email", email.trim()); put("purpose", purpose) })
+    }
+
+    suspend fun resetRequest(email: String) { api.post("/api/auth/email/reset/request", buildJsonObject { put("email", email.trim()) }) }
+
+    suspend fun resetConfirm(email: String, code: String, newPassword: String): MeResp =
+        session(api.post("/api/auth/email/reset/confirm", buildJsonObject { put("email", email.trim()); put("code", code.trim()); put("newPassword", newPassword) }))
+
+    suspend fun consent(isAdult: Boolean?): MeResp {
+        val r = session(api.post("/api/me/consent", buildJsonObject { if (isAdult != null) put("isAdult", isAdult) }))
+        return r
+    }
+
+    /** PATCH /api/me: name, faculty, course (1–6), city, lang (kk/ru); null clears */
+    suspend fun patch(fields: Map<String, Any?>): MeResp {
+        val body = buildJsonObject {
+            for ((k, v) in fields) when (v) {
+                null -> put(k, kotlinx.serialization.json.JsonNull)
+                is Number -> put(k, v)
+                is String -> put(k, v)
+                is Boolean -> put(k, v)
+            }
+        }
+        return session(api.patch("/api/me", body))
+    }
+
+    suspend fun logout(all: Boolean = false) {
+        try { api.post("/api/auth/logout", buildJsonObject { if (all) put("all", true) }) } catch (_: ApiException) { /* signed out locally anyway */ }
+        tokens.set(null)
+        _me.value = MeResp()
+    }
+
+    suspend fun deleteAccount() {
+        api.delete("/api/me", buildJsonObject { put("confirm", "DELETE") })
+        tokens.set(null)
+        _me.value = MeResp()
+    }
+
+    fun setUnread(n: Int) { _me.value = _me.value?.copy(inboxUnread = n) }
+}
+
+class InboxRepository(private val api: Api) {
+    suspend fun page(before: Long? = null, unread: Boolean = false): InboxPage {
+        val q = buildString {
+            append("/api/me/inbox?limit=20")
+            if (before != null) append("&before=").append(before)
+            if (unread) append("&unread=1")
+        }
+        return ApiJson.decodeFromString(InboxPage.serializer(), api.get(q))
+    }
+
+    suspend fun markRead(ids: List<Long>): InboxReadResp =
+        ApiJson.decodeFromString(InboxReadResp.serializer(), api.post("/api/me/inbox/read", buildJsonObject { put("ids", buildJsonArray { ids.forEach { add(JsonPrimitive(it)) } }) }))
+
+    suspend fun markAll(): InboxReadResp =
+        ApiJson.decodeFromString(InboxReadResp.serializer(), api.post("/api/me/inbox/read", buildJsonObject { put("all", true) }))
+}
+
+/** Device-only student data (Room), as the web keeps it in localStorage. */
+class LocalRepository(private val db: SivaDb) {
+    val timetable: Flow<List<ClassEntry>> = db.timetable().all()
+    val own: Flow<List<OwnItem>> = db.own().all()
+    val pins: Flow<List<Pin>> = db.pins().all()
+    val saved: Flow<List<Saved>> = db.saved().all()
+
+    suspend fun putClass(e: ClassEntry) = db.timetable().upsert(e)
+    suspend fun deleteClass(id: String) = db.timetable().delete(id)
+    suspend fun classCount() = db.timetable().count()
+
+    suspend fun putOwn(e: OwnItem) = db.own().upsert(e)
+    suspend fun deleteOwn(id: String) = db.own().delete(id)
+    suspend fun setOwnDone(id: String, done: Boolean) = db.own().setDone(id, if (done) nowMs() else 0)
+
+    suspend fun pin(p: Pin) = db.pins().upsert(p)
+    suspend fun unpin(ref: String) = db.pins().delete(ref)
+
+    suspend fun save(s: Saved) = db.saved().put(s)
+    suspend fun unsave(ref: String) = db.saved().delete(ref)
+
+    val scores: Flow<List<ScoreEntry>> = db.scores().all()
+    val apps: Flow<List<TrackedApp>> = db.apps().all()
+    suspend fun putScore(e: ScoreEntry) = db.scores().put(e)
+    suspend fun deleteScore(subject: String) = db.scores().delete(subject)
+    suspend fun putApp(a: TrackedApp) = db.apps().put(a)
+    suspend fun deleteApp(ref: String) = db.apps().delete(ref)
+
+    suspend fun wipe() { db.timetable().clear(); db.own().clear(); db.pins().clear(); db.saved().clear(); db.cache().clear(); db.scores().clear(); db.apps().clear() }
+
+    companion object { fun newId(): String = Uuid.random().toHexString().take(12) }
+}

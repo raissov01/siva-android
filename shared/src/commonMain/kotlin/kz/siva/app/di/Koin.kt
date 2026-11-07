@@ -1,0 +1,78 @@
+package kz.siva.app.di
+
+import androidx.room.RoomDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kz.siva.app.core.Prefs
+import kz.siva.app.data.AccountRepository
+import kz.siva.app.data.ContentRepository
+import kz.siva.app.data.InboxRepository
+import kz.siva.app.data.LocalRepository
+import kz.siva.app.data.SivaDb
+import kz.siva.app.net.Api
+import kz.siva.app.net.ApiEnv
+import kz.siva.app.ui.RootViewModel
+import kz.siva.app.ui.screens.AccountViewModel
+import kz.siva.app.ui.screens.CalendarViewModel
+import kz.siva.app.ui.screens.DetailViewModel
+import kz.siva.app.ui.screens.HomeViewModel
+import kz.siva.app.ui.screens.InboxViewModel
+import kz.siva.app.ui.screens.OnboardingViewModel
+import kz.siva.app.ui.screens.SectionsViewModel
+import kz.siva.app.ui.screens.SignInViewModel
+import kz.siva.app.ui.screens.TimetableViewModel
+import kz.siva.app.services.CafeViewModel
+import kz.siva.app.services.StudyViewModel
+import kz.siva.app.services.ClubsViewModel
+import kz.siva.app.services.PrintViewModel
+import org.koin.core.context.startKoin
+import org.koin.core.module.Module
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.KoinAppDeclaration
+import org.koin.dsl.module
+
+/**
+ * Shared graph. The platform module supplies: com.russhwolf.settings.Settings, TokenStore (Keystore / Keychain),
+ * HttpClientEngine (OkHttp / Darwin), RoomDatabase.Builder<SivaDb>, PlatformActions and AppEnv.
+ * Koin, not Hilt: Hilt is Android-only; Koin runs in commonMain and has Compose-ViewModel support on both platforms.
+ */
+val appModule = module {
+    single { Prefs(get(), get()) }
+    single<ApiEnv> {
+        val p: Prefs = get()
+        object : ApiEnv {
+            override val baseUrl: String get() = p.baseUrl
+            override val serverLang: String get() = p.value.lang.serverLang
+        }
+    }
+    single { Api(get(), get(), get()) }
+    single { get<RoomDatabase.Builder<SivaDb>>().setQueryCoroutineContext(Dispatchers.IO).build() }
+    single { get<SivaDb>().cache() }
+    single { ContentRepository(get(), get()) }
+    single { AccountRepository(get(), get()) }
+    single { InboxRepository(get()) }
+    single { LocalRepository(get()) }
+    single { kz.siva.app.services.CafeRepository(get()) }
+    single { kz.siva.app.services.ClubsRepository(get()) }
+    single { kz.siva.app.services.PrintRepository(get()) }
+
+    viewModelOf(::RootViewModel)
+    viewModelOf(::OnboardingViewModel)
+    viewModelOf(::HomeViewModel)
+    viewModelOf(::SectionsViewModel)
+    viewModelOf(::DetailViewModel)
+    viewModelOf(::TimetableViewModel)
+    viewModelOf(::CalendarViewModel)
+    viewModelOf(::InboxViewModel)
+    viewModelOf(::SignInViewModel)
+    viewModelOf(::AccountViewModel)
+    viewModelOf(::CafeViewModel)
+    viewModelOf(::StudyViewModel)
+    viewModelOf(::ClubsViewModel)
+    viewModelOf(::PrintViewModel)
+}
+
+fun initKoin(platform: Module, extra: KoinAppDeclaration = {}) = startKoin {
+    extra()
+    modules(platform, appModule)
+}

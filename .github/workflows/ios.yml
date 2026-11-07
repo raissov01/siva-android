@@ -1,0 +1,12 @@
+# Optional: the primary iOS path is a local Mac build (docs/IOS-ON-MAC.md).
+name: ios
+on: { workflow_dispatch: {}, pull_request: { paths: ["shared/**", "iosApp/**"] } }
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - run: ./gradlew :shared:iosSimulatorArm64Test :shared:linkDebugFrameworkIosSimulatorArm64
+      - run: xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build

@@ -1,0 +1,18 @@
+# Optional cloud build + TestFlight (needs the owner's Apple Developer account and an App Store Connect API key
+# stored in Codemagic as APP_STORE_CONNECT_ISSUER_ID / APP_STORE_CONNECT_KEY_IDENTIFIER / APP_STORE_CONNECT_PRIVATE_KEY).
+workflows:
+  ios-testflight:
+    name: SIVA iOS → TestFlight
+    instance_type: mac_mini_m2
+    environment:
+      java: 17
+      xcode: latest
+      ios_signing: { distribution_type: app_store, bundle_identifier: kz.siva.app }
+    integrations: { app_store_connect: SIVA_ASC_KEY }
+    scripts:
+      - ./gradlew :shared:linkReleaseFrameworkIosArm64
+      - xcode-project use-profiles
+      - xcode-project build-ipa --project iosApp/iosApp.xcodeproj --scheme iosApp
+    artifacts: [build/ios/ipa/*.ipa]
+    publishing:
+      app_store_connect: { auth: integration, submit_to_testflight: true }

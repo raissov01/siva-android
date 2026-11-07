@@ -1,0 +1,333 @@
+package kz.siva.app.ui.screens
+
+import kz.siva.app.res.Res
+import androidx.compose.runtime.LaunchedEffect
+import kz.siva.app.platform.LocalAppEnv
+import kz.siva.app.platform.LocalPlatform
+import org.koin.compose.viewmodel.koinViewModel
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.navigation.NavController
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kz.siva.app.core.Lang
+import kz.siva.app.core.LocalLang
+import kz.siva.app.core.Prefs
+import kz.siva.app.core.lt
+import kz.siva.app.core.tr
+import kz.siva.app.data.AccountRepository
+import kz.siva.app.data.LocalRepository
+import kz.siva.app.logic.StaticData
+import kz.siva.app.net.ApiException
+import kz.siva.app.ui.Routes
+import kz.siva.app.ui.components.BtnKind
+import kz.siva.app.ui.components.Chip
+import kz.siva.app.ui.components.Empty
+import kz.siva.app.ui.components.Notice
+import kz.siva.app.ui.components.RowItem
+import kz.siva.app.ui.components.SButton
+import kz.siva.app.ui.components.SCard
+import kz.siva.app.ui.components.SField
+import kz.siva.app.ui.components.SectionHead
+import kz.siva.app.ui.components.TopBar
+import kz.siva.app.ui.icons.SivaIcons
+import kz.siva.app.ui.theme.Siva
+
+class AccountViewModel(
+    val account: AccountRepository,
+    val settings: Prefs,
+    private val local: LocalRepository,
+) : ViewModel() {
+    val me = account.me
+    val signedIn = account.signedIn
+    val saved = local.saved
+    val busy = MutableStateFlow(false)
+    val error = MutableStateFlow<String?>(null)
+
+    fun consent(adult: Boolean?, done: () -> Unit) = act { account.consent(adult); done() }
+    fun logout() = act { account.logout() }
+    fun delete(done: () -> Unit) = act { account.deleteAccount(); local.wipe(); settings.clearAll(); done() }
+    fun refresh() = viewModelScope.launch { if (account.signedIn.value) runCatching { account.refreshMe() } }
+
+    /** spec + course live on the device (like the web profile); faculty/course also go to the account when signed in */
+    fun saveProfile(name: String, spec: String, course: Int) {
+        settings.update { it.copy(name = name.trim().take(80), spec = spec, course = course) }
+        if (account.signedIn.value && me.value?.needsConsent == false) act {
+            val facultyName = StaticData.SPECS.firstOrNull { it.first == spec }?.second?.kk
+            account.patch(mapOf("name" to name.trim().ifEmpty { null }, "course" to (course.takeIf { it in 1..6 }), "faculty" to facultyName))
+        }
+    }
+
+    fun unsave(ref: String) = viewModelScope.launch { local.unsave(ref) }
+
+    private fun act(block: suspend () -> Unit) {
+        busy.value = true; error.value = null
+        viewModelScope.launch {
+            try { block() } catch (e: ApiException) { error.value = e.message } finally { busy.value = false }
+        }
+    }
+}
+
+@Composable
+fun ConsentScreen(nav: NavController, vm: AccountViewModel = koinViewModel()) {
+    val c = Siva.c
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val err by vm.error.collectAsStateWithLifecycle()
+    var agree by remember { mutableStateOf(false) }
+    var adult by remember { mutableStateOf<Boolean?>(null) }
+    Column(Modifier.fillMaxSize()) {
+        TopBar(tr("Аккаунт және деректеріңіз", "Аккаунт и ваши данные", "Your account and data"), onBack = { nav.popBackStack() })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SCard {
+                H(tr("Не сақталады", "Что хранится", "What is stored"))
+                P(tr("Email адресіңіз және құпиясөздің хэші (құпиясөздің өзі сақталмайды); тіл; өзіңіз жіберсеңіз — университет, факультет, курс, қала; рөліңіз, келісім уақыты, соңғы кіру уақыты. Сессия студентке 90 күн (қолданған сайын ұзарады); «Шығу» сессияны серверде де жабады.",
+                    "Ваш email и хэш пароля (сам пароль не хранится); язык; если вы сами отправите — вуз, факультет, курс, город; роль, время согласия и последнего входа. Сессия студенту 90 дней (продлевается при использовании); «Выйти» закрывает сессию и на сервере.",
+                    "Your email and a password hash (never the password); language; if you send them — university, faculty, year, city; your role, consent and last sign-in time. A student session lasts 90 days (extended with use); Sign out closes it on the server too."))
+                P(tr("GPA мен телефон аккаунтта ешқашан сақталмайды — олар тек осы құрылғыда.", "GPA и телефон никогда не хранятся в аккаунте — только на этом устройстве.", "GPA and phone are never stored in the account — only on this device."))
+                H(tr("Кім көреді", "Кто видит", "Who sees it"))
+                P(tr("Сіз және SIVA әкімшілері ғана. Деректер сатылмайды және жарнамаға берілмейді.", "Только вы и администраторы SIVA. Данные не продаются и не передаются для рекламы.", "Only you and SIVA admins. Data is never sold or used for ads."))
+                H(tr("Қай сервистерге кетеді", "Какие сервисы получают данные", "Which services receive it"))
+                P(tr("Аккаунт деректері SIVA серверіндегі дерекқорда сақталады, күн сайын резервтік көшірмесі алынады (7 күн). Email кодтары Resend (АҚШ) арқылы жіберіледі.",
+                    "Данные аккаунта хранятся в базе на сервере SIVA, ежедневная резервная копия (7 дней). Письма с кодами отправляются через Resend (США).",
+                    "Account data is stored in the SIVA server database with daily backups (7 days). Code emails are sent via Resend (USA)."))
+                H(tr("Қалай өшіріледі", "Как удалить", "How to delete"))
+                P(tr("Баптаулар → Аккаунт → «Аккаунтты өшіру». Деректеріңіз бірден, толық өшеді.", "Настройки → Аккаунт → «Удалить аккаунт». Данные удаляются сразу и полностью.", "Settings → Account → Delete account. Everything is deleted at once."))
+            }
+            Text(tr("Жасыңыз", "Ваш возраст", "Your age"), style = MaterialTheme.typography.titleSmall, color = c.muted)
+            Radio(tr("18 жасқа толдым", "Мне есть 18 лет", "I am 18 or older"), adult == true) { adult = true }
+            Radio(tr("18-ге толмадым", "Мне нет 18 лет", "I am under 18"), adult == false) { adult = false }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(agree, { agree = it }, Modifier.testTag("agree"), colors = CheckboxDefaults.colors(checkedColor = c.primary, uncheckedColor = c.lineStrong))
+                Text(tr("Келісемін", "Согласен(на)", "I agree"), style = MaterialTheme.typography.bodyLarge, color = c.text)
+            }
+            err?.let { Notice(it, danger = true) }
+        }
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SButton(tr("Кейінірек", "Позже", "Later"), { nav.popBackStack() }, Modifier.weight(1f), kind = BtnKind.Ghost)
+            SButton(tr("Растау", "Подтвердить", "Confirm"), { vm.consent(adult) { nav.popBackStack() } }, Modifier.weight(1f).testTag("consent-ok"), enabled = agree, loading = busy)
+        }
+    }
+}
+
+@Composable private fun H(t: String) = Text(t, style = MaterialTheme.typography.titleSmall, color = Siva.c.text, modifier = Modifier.padding(top = 6.dp))
+@Composable private fun P(t: String) = Text(t, style = MaterialTheme.typography.bodySmall, color = Siva.c.muted)
+
+@Composable
+private fun Radio(label: String, on: Boolean, pick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(on, pick, colors = RadioButtonDefaults.colors(selectedColor = Siva.c.primary))
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = Siva.c.text)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ProfileScreen(nav: NavController, vm: AccountViewModel = koinViewModel()) {
+    val c = Siva.c
+    val me by vm.me.collectAsStateWithLifecycle()
+    val signedIn by vm.signedIn.collectAsStateWithLifecycle()
+    val s by vm.settings.state.collectAsStateWithLifecycle()
+    val saved by vm.saved.collectAsStateWithLifecycle(emptyList())
+    val err by vm.error.collectAsStateWithLifecycle()
+    var editing by remember { mutableStateOf(false) }
+    var name by remember(s.name) { mutableStateOf(s.name) }
+    var spec by remember(s.spec) { mutableStateOf(s.spec) }
+    var course by remember(s.course) { mutableStateOf(s.course) }
+    val user = me?.user
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Text(tr("Профиль", "Профиль", "Profile"), style = MaterialTheme.typography.headlineSmall, color = c.text) }
+        item {
+            SCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    kz.siva.app.ui.components.IconTile(SivaIcons.User, 0, 48.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(user?.name?.takeIf { it.isNotBlank() } ?: s.name.ifBlank { tr("Студент", "Студент", "Student") }, style = MaterialTheme.typography.titleLarge, color = c.text)
+                        val line = listOfNotNull(StaticData.SPECS.firstOrNull { it.first == s.spec }?.let { lt(it.second) }, s.course.takeIf { it > 0 }?.let { tr("$it-курс", "$it курс", "year $it") }).joinToString(", ")
+                        if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodySmall, color = c.muted)
+                        Text(if (signedIn) user?.email ?: user?.username?.let { "@$it" } ?: tr("Аккаунтқа кірдіңіз", "Вы вошли", "Signed in") else tr("Аккаунтсыз: деректер осы құрылғыда", "Без аккаунта: данные на этом устройстве", "No account: data stays on this device"),
+                            style = MaterialTheme.typography.bodySmall, color = c.muted)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                if (!editing) SButton(tr("Өзгерту", "Изменить", "Edit"), { editing = true }, kind = BtnKind.Secondary, icon = SivaIcons.Edit, modifier = Modifier.testTag("profile-edit"))
+                else {
+                    SField(name, { name = it }, tr("Аты", "Имя", "Name"))
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for ((id, n) in StaticData.SPECS) Chip(lt(n), spec == id, { spec = if (spec == id) "" else id })
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (n in 1..6) Chip("$n", course == n, { course = if (course == n) 0 else n }) }
+                    Spacer(Modifier.height(10.dp))
+                    SButton(tr("Сақтау", "Сохранить", "Save"), { vm.saveProfile(name, spec, course); editing = false }, Modifier.fillMaxWidth())
+                }
+            }
+        }
+        err?.let { item { Notice(it, danger = true) } }
+        if (!signedIn) item {
+            RowItem(tr("Аккаунтқа кіру", "Войти в аккаунт", "Sign in"), sub = tr("Хабарлар, тіркелу мен тапсырыстар үшін", "Для уведомлений, регистраций и заказов", "For inbox, registrations and orders"),
+                icon = SivaIcons.Key, tone = 0, onClick = { nav.navigate(Routes.SIGNIN) }, modifier = Modifier.testTag("profile-signin"))
+        } else if (me?.needsConsent == true) item {
+            RowItem(tr("Келісім беру", "Дать согласие", "Give consent"), sub = tr("Аккаунтты қолдану үшін деректер туралы келісім керек", "Чтобы пользоваться аккаунтом, нужно согласие на обработку данных", "Consent is needed to use the account"),
+                icon = SivaIcons.Shield, tone = 1, onClick = { nav.navigate(Routes.CONSENT) })
+        }
+        item { RowItem(tr("Қызметтер", "Сервисы", "Services"), icon = SivaIcons.Cup, tone = 3, onClick = { nav.navigate(Routes.SERVICES) }) }
+        item { RowItem(tr("Сабақ кестесі", "Расписание", "Timetable"), icon = SivaIcons.Timetable, tone = 4, onClick = { nav.navigate(Routes.TIMETABLE) }) }
+        item { RowItem(tr("Сақталғандар", "Сохранённое", "Saved"), sub = if (saved.isEmpty()) null else "${saved.size}", icon = SivaIcons.Heart, tone = 1, onClick = { nav.navigate(Routes.SAVED) }) }
+        item { RowItem(tr("Баптаулар", "Настройки", "Settings"), icon = SivaIcons.Gear, tone = 2, onClick = { nav.navigate(Routes.SETTINGS) }, modifier = Modifier.testTag("profile-settings")) }
+    }
+}
+
+@Composable
+fun SavedScreen(nav: NavController, vm: AccountViewModel = koinViewModel()) {
+    val saved by vm.saved.collectAsStateWithLifecycle(emptyList())
+    val lang = LocalLang.current
+    Column(Modifier.fillMaxSize()) {
+        TopBar(tr("Сақталғандар", "Сохранённое", "Saved"), onBack = { nav.popBackStack() })
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (saved.isEmpty()) item {
+                Empty(SivaIcons.Bookmark, tr("Әзірге ештеңе сақталмаған. Жазбадағы жүрекшені басыңыз.", "Пока ничего не сохранено. Нажмите на сердечко в записи.", "Nothing saved yet. Tap the heart on an item."),
+                    action = { SButton(tr("Бөлімдерге өту", "Перейти в разделы", "Go to sections"), { nav.navigate(Routes.sections()) }, kind = BtnKind.Secondary) })
+            }
+            items(saved, key = { it.ref }) { s ->
+                val kind = s.ref.substringBefore(':')
+                RowItem(if (lang == Lang.KK) s.titleKk else s.titleRu, sub = listOf(lang.l(kindName(kind)), s.sub).filter { it.isNotBlank() }.joinToString(" · "),
+                    icon = kz.siva.app.ui.components.iconOf(when (kind) { "job" -> "briefcase"; "event" -> "ticket"; "deal" -> "tag"; "course" -> "course"; else -> "globe" }),
+                    tone = when (kind) { "job" -> 2; "event" -> 1; "deal" -> 3; else -> 0 }, onClick = { nav.navigate(Routes.detail(s.ref)) })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(nav: NavController, vm: AccountViewModel = koinViewModel()) {
+    val c = Siva.c
+    val s by vm.settings.state.collectAsStateWithLifecycle()
+    val signedIn by vm.signedIn.collectAsStateWithLifecycle()
+    val me by vm.me.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val err by vm.error.collectAsStateWithLifecycle()
+    var confirmDelete by remember { mutableStateOf(false) }
+    var deleteText by remember { mutableStateOf("") }
+    var api by remember { mutableStateOf(s.apiOverride) }
+    val scope = rememberCoroutineScope()
+    val platform = LocalPlatform.current
+    val env = LocalAppEnv.current
+    Column(Modifier.fillMaxSize()) {
+        TopBar(tr("Баптаулар", "Настройки", "Settings"), onBack = { nav.popBackStack() })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SectionHead(tr("Тіл", "Язык", "Language"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Қазақша", s.lang == Lang.KK, { vm.settings.update { it.copy(lang = Lang.KK) } }, modifier = Modifier.testTag("lang-kk"))
+                Chip("Русский", s.lang == Lang.RU, { vm.settings.update { it.copy(lang = Lang.RU) } }, modifier = Modifier.testTag("lang-ru"))
+                Chip("English", s.lang == Lang.EN, { vm.settings.update { it.copy(lang = Lang.EN) } }, modifier = Modifier.testTag("lang-en"))
+            }
+            if (s.lang == Lang.EN) Text(tr("", "", "Posts from the feed are in Kazakh and Russian; English shows the Russian text."), style = MaterialTheme.typography.bodySmall, color = c.muted)
+            SectionHead(tr("Тақырып", "Тема", "Theme"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(tr("Жүйелік", "Системная", "System"), s.theme == "system", { vm.settings.update { it.copy(theme = "system") } })
+                Chip(tr("Ашық", "Светлая", "Light"), s.theme == "light", { vm.settings.update { it.copy(theme = "light") } }, icon = SivaIcons.Sun)
+                Chip(tr("Қараңғы", "Тёмная", "Dark"), s.theme == "dark", { vm.settings.update { it.copy(theme = "dark") } }, icon = SivaIcons.Moon, modifier = Modifier.testTag("theme-dark"))
+            }
+            SectionHead(tr("Аккаунт", "Аккаунт", "Account"))
+            if (!signedIn) RowItem(tr("Кіру", "Войти", "Sign in"), icon = SivaIcons.Key, tone = 0, onClick = { nav.navigate(Routes.SIGNIN) })
+            else {
+                Text(me?.user?.email ?: "", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                RowItem(tr("Шығу", "Выйти", "Sign out"), icon = SivaIcons.Logout, tone = 4, onClick = { vm.logout() }, modifier = Modifier.testTag("logout"))
+                RowItem(tr("Барлық құрылғыдан шығу", "Выйти на всех устройствах", "Sign out everywhere"), icon = SivaIcons.Logout, tone = 3,
+                    onClick = { scope.launch { vm.account.logout(all = true) } })
+                RowItem(tr("Аккаунтты өшіру", "Удалить аккаунт", "Delete account"), sub = tr("Деректер бірден, толық өшеді", "Данные удаляются сразу и полностью", "Deleted at once and completely"),
+                    icon = SivaIcons.Trash, tone = 1, onClick = { confirmDelete = true })
+            }
+            err?.let { Notice(it, danger = true) }
+            SectionHead(tr("Қолданба туралы", "О приложении", "About"))
+            RowItem("SIVA ${env.version} · ${env.platform}", sub = tr("ҚазАТУ студенттерінің платформасы (бұрынғы Student Hub)", "Платформа студентов КазАТУ (ранее Student Hub)", "The KazATU student platform (formerly Student Hub)"), icon = SivaIcons.Cap, tone = 0)
+            RowItem(tr("Сайтты ашу", "Открыть сайт", "Open the website"), icon = SivaIcons.Globe, tone = 4, onClick = { platform.openUrl(env.prodApi) })
+            RowItem(tr("Құпиялылық саясаты", "Политика конфиденциальности", "Privacy policy"), icon = SivaIcons.Shield, tone = 2, onClick = { platform.openUrl(env.prodApi + "/privacy") })
+            RowItem(tr("Лицензиялар", "Лицензии", "Licences"), sub = "Golos Text, Geologica (OFL), Lucide (ISC)", icon = SivaIcons.File, tone = 3, onClick = { nav.navigate(Routes.LICENCES) })
+            if (env.debug) {
+                SectionHead(tr("Әзірлеуші", "Разработчик", "Developer"))
+                Text("API: " + vm.settings.baseUrl, style = MaterialTheme.typography.bodySmall, color = c.muted)
+                SField(api, { api = it }, "API override", placeholder = env.defaultApi)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SButton("Local", { api = ""; vm.settings.update { it.copy(apiOverride = "") } }, kind = BtnKind.Ghost)
+                    SButton("Prod (read)", { api = env.prodApi; vm.settings.update { it.copy(apiOverride = env.prodApi) } }, kind = BtnKind.Ghost)
+                    SButton(tr("Сақтау", "Сохранить", "Save"), { vm.settings.update { it.copy(apiOverride = api.trim()) } })
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text(tr("Аккаунтты өшіру", "Удалить аккаунт", "Delete account")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tr("Аккаунт пен оған байланысты деректердің бәрі қайтарылмайтындай өшеді. Растау үшін DELETE деп жазыңыз.",
+                    "Аккаунт и все связанные данные будут удалены безвозвратно. Для подтверждения введите DELETE.",
+                    "The account and all its data will be deleted for good. Type DELETE to confirm."))
+                SField(deleteText, { deleteText = it }, "DELETE")
+            }
+        },
+        confirmButton = { TextButton(onClick = { vm.delete { confirmDelete = false; nav.navigate(Routes.ONBOARDING) { popUpTo(0) } } }, enabled = deleteText.trim() == "DELETE" && !busy) { Text(tr("Өшіру", "Удалить", "Delete"), color = c.danger) } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Болдырмау", "Отмена", "Cancel")) } },
+        containerColor = c.surface,
+    )
+}
+
+@Composable
+fun LicencesScreen(nav: NavController) {
+    val files = listOf("LUCIDE-LICENSE.txt", "OFL-GolosText.txt", "OFL-Geologica.txt")
+    Column(Modifier.fillMaxSize()) {
+        TopBar(tr("Лицензиялар", "Лицензии", "Licences"), onBack = { nav.popBackStack() })
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(tr("Белгішелер — Lucide (ISC), қаріптер — Golos Text және Geologica (SIL Open Font License 1.1).",
+                "Иконки — Lucide (ISC), шрифты — Golos Text и Geologica (SIL Open Font License 1.1).",
+                "Icons: Lucide (ISC). Fonts: Golos Text and Geologica (SIL Open Font License 1.1)."), style = MaterialTheme.typography.bodyMedium, color = Siva.c.text)
+            for (f in files) {
+                Text(f, style = MaterialTheme.typography.titleSmall, color = Siva.c.text)
+                var body by remember(f) { mutableStateOf("") }
+                LaunchedEffect(f) { body = runCatching { Res.readBytes("files/licences/$f").decodeToString() }.getOrDefault("") }
+                Text(body,
+                    style = MaterialTheme.typography.bodySmall, color = Siva.c.muted)
+            }
+        }
+    }
+}

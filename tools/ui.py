@@ -5,8 +5,12 @@ import re, subprocess, sys, time, xml.etree.ElementTree as ET
 ADB = ['adb', '-s', 'emulator-5554']
 def sh(*a): return subprocess.run(ADB + list(a), capture_output=True, text=True).stdout
 def dump():
-    sh('shell', 'uiautomator', 'dump', '/sdcard/ui.xml')
-    return ET.fromstring(subprocess.run(ADB + ['exec-out', 'cat', '/sdcard/ui.xml'], capture_output=True).stdout.decode('utf-8', 'replace'))
+    for _ in range(3):
+        sh('shell', 'uiautomator', 'dump', '/sdcard/ui.xml')
+        raw = subprocess.run(ADB + ['exec-out', 'cat', '/sdcard/ui.xml'], capture_output=True).stdout.decode('utf-8', 'replace')
+        try: return ET.fromstring(raw)
+        except ET.ParseError: time.sleep(1)
+    return ET.fromstring('<hierarchy/>')
 def find(q):
     root = dump()
     for n in root.iter('node'):

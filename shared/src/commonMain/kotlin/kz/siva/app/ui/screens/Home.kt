@@ -203,10 +203,10 @@ fun HomeScreen(nav: NavController, vm: HomeViewModel = koinViewModel()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(Sections.ALL, key = { it.id.name }) { s ->
                         val tone = s.id.ordinal % 5
-                        SCard(Modifier.width(112.dp), onClick = { nav.navigate(Routes.sections(s.id.name.lowercase())) }, padding = PaddingValues(12.dp)) {
+                        SCard(Modifier.width(132.dp).height(108.dp), onClick = { nav.navigate(Routes.sections(s.id.name.lowercase())) }, padding = PaddingValues(12.dp)) {
                             IconTile(iconOf(s.icon), tone, 36.dp)
                             Spacer(Modifier.height(8.dp))
-                            Text(lt(s.label), style = MaterialTheme.typography.labelLarge, color = c.text, maxLines = 2)
+                            Text(lt(s.label), style = MaterialTheme.typography.labelMedium, color = c.text, maxLines = 2, softWrap = true)
                         }
                     }
                 }

@@ -15,5 +15,5 @@ export DATABASE_URL=$DB MIGRATIONS_DIR="$PLATFORM/backend/migrations"
 "$HERE/bin/siva-migrate"
 CAFE_DEMO_SEED=dev "$HERE/bin/siva-cafe-seed" || true
 docker exec -i studenthub-pg psql -U postgres -d studenthub_mobile -q < "$HERE/seed-local.sql" || true
-exec env SESSION_SECRET=local-dev-session-secret-at-least-32-chars MAIL_DEV_LOG=true CAFE_SHOW_DEMO=true \
+exec env FEATURE_CAFE=true FEATURE_CLUBS=true FEATURE_PRINT=true FEATURE_EVENTS=true SESSION_SECRET=local-dev-session-secret-at-least-32-chars MAIL_DEV_LOG=true CAFE_SHOW_DEMO=true \
   DATA_DIR="$PLATFORM/backend/internal/content/testdata/data" API_ADDR=${API_ADDR:-:8090} "$HERE/bin/siva-server"

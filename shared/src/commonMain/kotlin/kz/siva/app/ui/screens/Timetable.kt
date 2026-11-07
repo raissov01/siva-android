@@ -54,6 +54,7 @@ import kz.siva.app.ui.components.Empty
 import kz.siva.app.ui.components.RowItem
 import kz.siva.app.ui.components.SButton
 import kz.siva.app.ui.components.SField
+import kz.siva.app.ui.components.HmField
 import kz.siva.app.ui.components.SIcon
 import kz.siva.app.ui.components.TopBar
 import kz.siva.app.ui.icons.SivaIcons
@@ -143,9 +144,9 @@ private fun ClassForm(e: ClassEntry?, wd0: Int, onSave: (String, Int, String, St
             AlmatyDate.WEEK_SHORT.getValue(lang).forEachIndexed { i, w -> Chip(w, wd == i, { wd = i }) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SField(t, { t = hmInput(it); err = null }, tr("Басталуы", "Начало", "Start"), keyboard = KeyboardType.Number, placeholder = "08:30", modifier = Modifier.weight(1f).testTag("tt-start"),
+            HmField(t, { t = it; err = null }, tr("Басталуы", "Начало", "Start"), placeholder = "08:30", modifier = Modifier.weight(1f).testTag("tt-start"),
                 error = if (err == "time") tr("СС:ММ", "ЧЧ:ММ", "HH:MM") else null)
-            SField(end, { end = hmInput(it); err = null }, tr("Аяқталуы", "Конец", "End"), keyboard = KeyboardType.Number, placeholder = "09:20", modifier = Modifier.weight(1f))
+            HmField(end, { end = it; err = null }, tr("Аяқталуы", "Конец", "End"), placeholder = "09:20", modifier = Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SField(room, { room = it }, tr("Аудитория", "Аудитория", "Room"), modifier = Modifier.weight(1f))

@@ -45,6 +45,8 @@ android {
             isShrinkResources = true
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             buildConfigField("String", "DEFAULT_API", "\"https://studenthub.studywithraissov.com\"")
+            // phones only: drops the x86 MapLibre/SQLite native libraries from the release APK
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {

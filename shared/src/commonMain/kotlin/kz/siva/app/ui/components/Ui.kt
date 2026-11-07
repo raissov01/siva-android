@@ -28,6 +28,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -252,3 +254,28 @@ fun Divider1() { Box(Modifier.fillMaxWidth().heightIn(min = 1.dp, max = 1.dp).ba
 
 @Composable
 fun Hairline(modifier: Modifier = Modifier) = Box(modifier.border(BorderStroke(1.dp, Siva.c.line), RoundedCornerShape(Radii.r)))
+
+/** 'HH:MM' input: digits only, the colon added while typing, the cursor kept at the end */
+@Composable
+fun HmField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, error: String? = null, placeholder: String? = null) {
+    val c = Siva.c
+    var tfv by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))) }
+    if (tfv.text != value) tfv = androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))
+    OutlinedTextField(
+        value = tfv,
+        onValueChange = { v ->
+            val d = v.text.filter { it.isDigit() }.take(4)
+            val f = if (d.length <= 2) d else d.substring(0, 2) + ":" + d.substring(2)
+            tfv = androidx.compose.ui.text.input.TextFieldValue(f, androidx.compose.ui.text.TextRange(f.length))
+            onChange(f)
+        },
+        modifier = modifier, label = { Text(label) }, singleLine = true, isError = error != null,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        placeholder = placeholder?.let { { Text(it, color = c.muted) } },
+        supportingText = error?.let { { Text(it, color = c.danger) } },
+        shape = RoundedCornerShape(Radii.sm),
+        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = c.primary, unfocusedBorderColor = c.lineStrong, focusedLabelColor = c.primary,
+            unfocusedLabelColor = c.muted, cursorColor = c.primary, focusedContainerColor = c.surface, unfocusedContainerColor = c.surface),
+        textStyle = MaterialTheme.typography.bodyLarge,
+    )
+}

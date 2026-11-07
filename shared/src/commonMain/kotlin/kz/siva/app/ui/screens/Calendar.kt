@@ -88,6 +88,7 @@ import kz.siva.app.ui.components.Chip
 import kz.siva.app.ui.components.Empty
 import kz.siva.app.ui.components.SButton
 import kz.siva.app.ui.components.SField
+import kz.siva.app.ui.components.HmField
 import kz.siva.app.ui.components.SIcon
 import kz.siva.app.ui.components.iconOf
 import kz.siva.app.ui.icons.SivaIcons
@@ -304,9 +305,9 @@ private fun OwnForm(e: OwnItem?, day: LocalDate, onSave: (OwnItem) -> Unit, onDe
             SField(date, { date = it.filter { ch -> ch.isDigit() || ch == '-' }.take(10); err = null }, tr("Күні (ЖЖЖЖ-АА-КК)", "Дата (ГГГГ-ММ-ДД)", "Date (YYYY-MM-DD)"),
                 keyboard = KeyboardType.Number, error = if (err == "date") tr("Күн дұрыс емес", "Неверная дата", "Bad date") else null)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SField(time, { time = hmInput(it); err = null }, tr("Уақыты", "Время", "Time"), keyboard = KeyboardType.Number, placeholder = "14:00", modifier = Modifier.weight(1f),
+                HmField(time, { time = it; err = null }, tr("Уақыты", "Время", "Time"), placeholder = "14:00", modifier = Modifier.weight(1f),
                     error = if (err == "time") tr("СС:ММ", "ЧЧ:ММ", "HH:MM") else null)
-                if (type == 1) SField(end, { end = hmInput(it) }, tr("Аяқталуы", "Конец", "End"), keyboard = KeyboardType.Number, modifier = Modifier.weight(1f))
+                if (type == 1) HmField(end, { end = it }, tr("Аяқталуы", "Конец", "End"), modifier = Modifier.weight(1f))
             }
         }
         if (type == 1) {

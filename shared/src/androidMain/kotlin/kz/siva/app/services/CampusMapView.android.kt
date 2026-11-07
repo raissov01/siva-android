@@ -51,13 +51,15 @@ actual fun CampusMapView(pins: List<MapPin>, selected: String?, onPick: (String)
             addStringProperty("id", p.id); addStringProperty("label", p.label); addStringProperty("kind", p.kind); addBooleanProperty("sel", p.id == selected)
         }
     })
-    AndroidView({ mapView }, modifier) { mv ->
-        mv.getMapAsync { map ->
-            val style = map.style
-            if (style != null) { (style.getSource("pins") as? GeoJsonSource)?.setGeoJson(features()); return@getMapAsync }
-            map.cameraPosition = CameraPosition.Builder().target(LatLng(Campus.CENTER_LAT, Campus.CENTER_LON)).zoom(15.6).build()
+    val holder = remember { arrayOfNulls<GeoJsonSource>(1) }
+    val latest = rememberUpdatedState(features())
+    remember(mapView) {
+        mapView.getMapAsync { map ->
+            map.cameraPosition = CameraPosition.Builder().target(LatLng(Campus.CENTER_LAT, Campus.CENTER_LON)).zoom(15.3).build()
             map.setStyle(STYLE) { st ->
-                st.addSource(GeoJsonSource("pins", features()))
+                val src = GeoJsonSource("pins", latest.value)
+                st.addSource(src)
+                holder[0] = src
                 st.addLayer(CircleLayer("pin", "pins").withProperties(
                     PropertyFactory.circleColor(Expression.match(Expression.get("kind"), Expression.color(other),
                         Expression.stop("study", Expression.color(primary)), Expression.stop("dorm", Expression.color(dorm)))),
@@ -66,6 +68,7 @@ actual fun CampusMapView(pins: List<MapPin>, selected: String?, onPick: (String)
                 ))
                 st.addLayer(SymbolLayer("pin-label", "pins").withProperties(
                     PropertyFactory.textField(Expression.get("label")), PropertyFactory.textColor(white), PropertyFactory.textSize(11f),
+                    PropertyFactory.textFont(arrayOf("Noto Sans Regular")),
                     PropertyFactory.textAllowOverlap(true), PropertyFactory.textIgnorePlacement(true),
                 ))
                 map.addOnMapClickListener { ll ->
@@ -75,5 +78,7 @@ actual fun CampusMapView(pins: List<MapPin>, selected: String?, onPick: (String)
                 }
             }
         }
+        true
     }
+    AndroidView({ mapView }, modifier) { holder[0]?.setGeoJson(latest.value) }
 }

@@ -199,6 +199,8 @@ fun DetailScreen(nav: NavController, ref: String, vm: DetailViewModel = koinView
                     val text = lang.l(m.title) + (m.link?.let { "\n$it" } ?: "")
                     platform.share(text)
                 }) { SIcon(SivaIcons.Share, contentDescription = tr("Бөлісу", "Поделиться", "Share")) }
+                DetailMapper.pinDate(m)?.let { pd -> IconButton(onClick = { platform.addToCalendar(lang.l(m.title), LocalDate.parse(pd), m.time, m.place) }) {
+                    SIcon(SivaIcons.Timetable, contentDescription = tr("Телефон күнтізбесіне", "В календарь телефона", "Add to phone calendar")) } }
                 IconButton(onClick = { vm.toggleSave(m, !isSaved, lang) }, modifier = Modifier.testTag("save")) {
                     SIcon(SivaIcons.Heart, tint = if (isSaved) c.heart else c.muted,
                         contentDescription = if (isSaved) tr("Сақталған", "Сохранено", "Saved") else tr("Сақтау", "Сохранить", "Save"))
@@ -220,7 +222,7 @@ fun DetailScreen(nav: NavController, ref: String, vm: DetailViewModel = koinView
             if (m.tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 m.tags.forEachIndexed { i, t -> Tag(lang.l(t), if (i == 0) m.tone else -1) }
             }
-            SCard {
+            SCard(Modifier.fillMaxWidth()) {
                 if (m.date != null) InfoLine(SivaIcons.Calendar, AlmatyDate.fDate(LocalDate.parse(m.date), lang, today) + (m.time?.let { ", $it" } ?: ""))
                 m.place?.takeIf { it.isNotBlank() }?.let { InfoLine(SivaIcons.Pin, it) }
                 val dl = m.deadline?.take(10)?.takeIf { AlmatyDate.isYmd(it) }
@@ -243,16 +245,15 @@ fun DetailScreen(nav: NavController, ref: String, vm: DetailViewModel = koinView
         }
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             m.link?.let { url -> SButton(lang.l(m.linkLabel), { platform.openUrl(url) }, Modifier.fillMaxWidth(), icon = SivaIcons.Ext) }
-            if (m.kind == "job" || m.kind == "opp") {
-                if (ref in applied) SButton(tr("Өтінімдерімде", "В моих заявках", "In my applications"), { nav.navigate(kz.siva.app.ui.Routes.APPS) }, Modifier.fillMaxWidth(), kind = BtnKind.Secondary, icon = SivaIcons.Check)
-                else SButton(tr("Өтінім бердім", "Я откликнулся", "I applied"), { vm.markApplied(m, lang) }, Modifier.fillMaxWidth().testTag("applied"), kind = BtnKind.Ghost, icon = SivaIcons.Briefcase)
-            }
             val pd = DetailMapper.pinDate(m)
-            if (pd != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SButton(if (isPinned) tr("Күнтізбеде", "В календаре", "In calendar") else tr("Күнтізбеге қосу", "В календарь", "Add to calendar"),
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (m.kind == "job" || m.kind == "opp") {
+                    if (ref in applied) SButton(tr("Өтінімдерімде", "В заявках", "Applied"), { nav.navigate(kz.siva.app.ui.Routes.APPS) }, Modifier.weight(1f), kind = BtnKind.Secondary, icon = SivaIcons.Check)
+                    else SButton(tr("Өтінім бердім", "Откликнулся", "I applied"), { vm.markApplied(m, lang) }, Modifier.weight(1f).testTag("applied"), kind = BtnKind.Ghost, icon = SivaIcons.Briefcase)
+                }
+                if (pd != null) SButton(if (isPinned) tr("Күнтізбеде", "В календаре", "In calendar") else tr("Күнтізбеге", "В календарь", "To calendar"),
                     { vm.togglePin(m, !isPinned) }, Modifier.weight(1f).testTag("pin"), kind = if (isPinned) BtnKind.Secondary else BtnKind.Ghost,
                     icon = if (isPinned) SivaIcons.Check else SivaIcons.Calendar)
-                SButton(tr("Телефонға", "В телефон", "To phone"), { platform.addToCalendar(lang.l(m.title), LocalDate.parse(pd), m.time, m.place) }, Modifier.weight(1f), kind = BtnKind.Ghost, icon = SivaIcons.Timetable)
             }
         }
     }

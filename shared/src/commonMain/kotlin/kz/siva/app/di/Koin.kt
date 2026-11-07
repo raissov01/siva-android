@@ -25,6 +25,7 @@ import kz.siva.app.services.CafeViewModel
 import kz.siva.app.services.StudyViewModel
 import kz.siva.app.services.ClubsViewModel
 import kz.siva.app.services.PrintViewModel
+import kz.siva.app.services.LostFoundViewModel
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModelOf
@@ -70,6 +71,7 @@ val appModule = module {
     viewModelOf(::StudyViewModel)
     viewModelOf(::ClubsViewModel)
     viewModelOf(::PrintViewModel)
+    viewModelOf(::LostFoundViewModel)
 }
 
 fun initKoin(platform: Module, extra: KoinAppDeclaration = {}) = startKoin {

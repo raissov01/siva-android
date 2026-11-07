@@ -38,6 +38,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -111,6 +113,7 @@ object Routes {
     const val GRADES = "grades"
     const val CLUBS = "clubs"
     const val MAP = "map"
+    const val LOSTFOUND = "lostfound"
     const val PRINT = "print"
     const val PRINT_NEW = "print/new/{id}"
     const val PRINT_JOB = "print/job/{id}"
@@ -140,6 +143,7 @@ private val TABS = listOf(
     TabDef(Routes.PROFILE, SivaIcons.User, "Профиль", "Профиль", "Profile"),
 )
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun AppRoot(vm: RootViewModel = koinViewModel()) {
     val s by vm.settings.state.collectAsStateWithLifecycle()
@@ -150,7 +154,7 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
             val entry by nav.currentBackStackEntryAsState()
             val route = entry?.destination?.route
             val unread by vm.unread.collectAsStateWithLifecycle()
-            Column(Modifier.fillMaxSize().background(Siva.c.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+            Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.background(Siva.c.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 Box(Modifier.weight(1f).statusBarsPadding()) {
                     val start = remember { if (s.onboarded) Routes.HOME else Routes.ONBOARDING }
                     NavHost(nav, startDestination = start) {
@@ -171,6 +175,7 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
                         composable(Routes.PRINT) { kz.siva.app.services.PrintShopsScreen(nav) }
                         composable(Routes.PRINT_NEW) { e -> kz.siva.app.services.PrintNewScreen(nav, e.arguments?.getString("id")?.toLongOrNull() ?: 0) }
                         composable(Routes.PRINT_JOB) { e -> kz.siva.app.services.PrintJobScreen(nav, e.arguments?.getString("id")?.toLongOrNull() ?: 0) }
+                        composable(Routes.LOSTFOUND) { kz.siva.app.services.LostFoundScreen(nav) }
                         composable(Routes.MAP) { kz.siva.app.services.MapScreen(nav) }
                         composable(Routes.CLUBS) { kz.siva.app.services.ClubsScreen(nav) }
                         composable(Routes.CLUB) { e -> kz.siva.app.services.ClubScreen(nav, e.arguments?.getString("id")?.toLongOrNull() ?: 0) }

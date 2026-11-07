@@ -38,7 +38,7 @@ fun ServicesScreen(nav: NavController) {
                 icon = SivaIcons.Printer, tone = 1, onClick = { nav.navigate(Routes.PRINT) }, modifier = Modifier.testTag("svc-print")) }
             item { RowItem(tr("Клубтар", "Клубы", "Clubs"), icon = SivaIcons.Users, tone = 4, onClick = { nav.navigate(Routes.CLUBS) }, modifier = Modifier.testTag("svc-clubs")) }
             item { RowItem(tr("Кампус картасы", "Карта кампуса", "Campus map"), icon = SivaIcons.Map, tone = 2, onClick = { nav.navigate(Routes.MAP) }, modifier = Modifier.testTag("svc-map")) }
-            item { RowItem(tr("Жоғалған заттар", "Бюро находок", "Lost & found"), icon = SivaIcons.Lostfound, tone = 0, onClick = { platform.openUrl("$web/lostfound") }) }
+            item { RowItem(tr("Жоғалған заттар", "Бюро находок", "Lost & found"), icon = SivaIcons.Lostfound, tone = 0, onClick = { nav.navigate(Routes.LOSTFOUND) }) }
             item { RowItem(tr("Сұрақ-жауап", "Вопросы и ответы", "Q&A"), icon = SivaIcons.Qa, tone = 4, onClick = { platform.openUrl("$web/qa") }) }
             item { Text(tr("Белгісі жоқтары әзірге сайтта ашылады.", "Остальные пока открываются на сайте.", "The others open on the website for now."),
                 style = MaterialTheme.typography.bodySmall, color = Siva.c.muted) }

@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import kz.siva.app.platform.LocalAppEnv
 import kz.siva.app.platform.LocalPlatform
 import org.koin.compose.viewmodel.koinViewModel
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -131,13 +133,13 @@ fun ConsentScreen(nav: NavController, vm: AccountViewModel = koinViewModel()) {
             Text(tr("Жасыңыз", "Ваш возраст", "Your age"), style = MaterialTheme.typography.titleSmall, color = c.muted)
             Radio(tr("18 жасқа толдым", "Мне есть 18 лет", "I am 18 or older"), adult == true) { adult = true }
             Radio(tr("18-ге толмадым", "Мне нет 18 лет", "I am under 18"), adult == false) { adult = false }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Checkbox) { agree = !agree }, verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(agree, { agree = it }, Modifier.testTag("agree"), colors = CheckboxDefaults.colors(checkedColor = c.primary, uncheckedColor = c.lineStrong))
                 Text(tr("Келісемін", "Согласен(на)", "I agree"), style = MaterialTheme.typography.bodyLarge, color = c.text)
             }
             err?.let { Notice(it, danger = true) }
         }
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.navigationBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SButton(tr("Кейінірек", "Позже", "Later"), { nav.popBackStack() }, Modifier.weight(1f), kind = BtnKind.Ghost)
             SButton(tr("Растау", "Подтвердить", "Confirm"), { vm.consent(adult) { nav.popBackStack() } }, Modifier.weight(1f).testTag("consent-ok"), enabled = agree, loading = busy)
         }
@@ -149,7 +151,7 @@ fun ConsentScreen(nav: NavController, vm: AccountViewModel = koinViewModel()) {
 
 @Composable
 private fun Radio(label: String, on: Boolean, pick: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.RadioButton, onClick = pick), verticalAlignment = Alignment.CenterVertically) {
         RadioButton(on, pick, colors = RadioButtonDefaults.colors(selectedColor = Siva.c.primary))
         Text(label, style = MaterialTheme.typography.bodyLarge, color = Siva.c.text)
     }

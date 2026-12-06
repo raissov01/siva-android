@@ -87,13 +87,17 @@ class AccountViewModel(
     fun refresh() = viewModelScope.launch { if (account.signedIn.value) runCatching { account.refreshMe() } }
 
     /** spec + course live on the device (like the web profile); faculty/course also go to the account when signed in */
-    fun saveProfile(name: String, spec: String, course: Int) {
-        settings.update { it.copy(name = name.trim().take(80), spec = spec, course = course) }
+    fun saveProfile(name: String, spec: String, course: Int, city: String = settings.value.city) {
+        settings.update { it.copy(name = name.trim().take(80), spec = spec, course = course, city = city) }
         if (account.signedIn.value && me.value?.needsConsent == false) act {
             val facultyName = StaticData.SPECS.firstOrNull { it.first == spec }?.second?.kk
-            account.patch(mapOf("name" to name.trim().ifEmpty { null }, "course" to (course.takeIf { it in 1..6 }), "faculty" to facultyName))
+            val cityName = StaticData.city(city)?.takeIf { city != "other" && city != "remote" }?.kk
+            account.patch(mapOf("name" to name.trim().ifEmpty { null }, "course" to (course.takeIf { it in 1..6 }), "faculty" to facultyName, "city" to cityName))
         }
     }
+
+    /** GET /api/me/export (the site's «Деректерімді жүктеу»): the JSON goes to the phone's share sheet */
+    fun export(share: (String) -> Unit) = act { share(account.exportData()) }
 
     fun unsave(ref: String) = viewModelScope.launch { local.unsave(ref) }
 
@@ -171,6 +175,7 @@ fun ProfileScreen(nav: NavController, vm: AccountViewModel = koinViewModel(), ca
     var name by remember(s.name) { mutableStateOf(s.name) }
     var spec by remember(s.spec) { mutableStateOf(s.spec) }
     var course by remember(s.course) { mutableStateOf(s.course) }
+    var city by remember(s.city) { mutableStateOf(s.city) }
     val user = me?.user
     Column(Modifier.fillMaxSize()) {
     TopBar(tr("Профиль", "Профиль", "Profile"), onBack = { nav.popBackStack() })
@@ -182,7 +187,7 @@ fun ProfileScreen(nav: NavController, vm: AccountViewModel = koinViewModel(), ca
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(user?.name?.takeIf { it.isNotBlank() } ?: s.name.ifBlank { tr("Студент", "Студент", "Student") }, style = MaterialTheme.typography.titleLarge, color = c.text)
-                        val line = listOfNotNull(StaticData.SPECS.firstOrNull { it.first == s.spec }?.let { lt(it.second) }, s.course.takeIf { it > 0 }?.let { tr("$it-курс", "$it курс", "year $it") }).joinToString(", ")
+                        val line = listOfNotNull(StaticData.SPECS.firstOrNull { it.first == s.spec }?.let { lt(it.second) }, s.course.takeIf { it > 0 }?.let { tr("$it-курс", "$it курс", "year $it") }, StaticData.city(s.city)?.let { lt(it) }).joinToString(", ")
                         if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodySmall, color = c.muted)
                         Text(if (signedIn) user?.email ?: user?.username?.let { "@$it" } ?: tr("Аккаунтқа кірдіңіз", "Вы вошли", "Signed in") else tr("Аккаунтсыз: деректер осы құрылғыда", "Без аккаунта: данные на этом устройстве", "No account: data stays on this device"),
                             style = MaterialTheme.typography.bodySmall, color = c.muted)
@@ -198,8 +203,13 @@ fun ProfileScreen(nav: NavController, vm: AccountViewModel = koinViewModel(), ca
                     }
                     Spacer(Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (n in 1..6) Chip("$n", course == n, { course = if (course == n) 0 else n }) }
+                    Spacer(Modifier.height(8.dp))
+                    Text(tr("Қала", "Город", "City"), style = MaterialTheme.typography.titleSmall, color = c.muted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for ((id, n) in StaticData.CITIES) if (id != "remote") Chip(lt(n), city == id, { city = if (city == id) "" else id }, modifier = Modifier.testTag("city-$id"))
+                    }
                     Spacer(Modifier.height(10.dp))
-                    SButton(tr("Сақтау", "Сохранить", "Save"), { vm.saveProfile(name, spec, course); editing = false }, Modifier.fillMaxWidth())
+                    SButton(tr("Сақтау", "Сохранить", "Save"), { vm.saveProfile(name, spec, course, city); editing = false }, Modifier.fillMaxWidth().testTag("profile-save"))
                 }
             }
         }
@@ -272,6 +282,10 @@ fun SettingsScreen(nav: NavController, vm: AccountViewModel = koinViewModel()) {
             if (!signedIn) RowItem(tr("Кіру", "Войти", "Sign in"), icon = SivaIcons.Key, tone = 0, onClick = { nav.navigate(Routes.SIGNIN) })
             else {
                 Text(me?.user?.email ?: "", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                RowItem(tr("Хабарламалар", "Уведомления", "Notifications"), sub = tr("Telegram бот хабарламалары, тыныш уақыт, күндік шек", "Сообщения Telegram-бота, тихие часы, дневной лимит", "Telegram bot messages, quiet hours, daily cap"),
+                    icon = SivaIcons.Bell, tone = 0, onClick = { nav.navigate(Routes.NOTIFY) }, modifier = Modifier.testTag("settings-notify"))
+                RowItem(tr("Деректерімді жүктеу", "Скачать мои данные", "Download my data"), sub = tr("Сервердегі бар деректеріңіз, JSON", "Все ваши данные с сервера, JSON", "All your data on the server, as JSON"),
+                    icon = SivaIcons.File, tone = 3, onClick = { vm.export { platform.share(it) } }, modifier = Modifier.testTag("settings-export"))
                 RowItem(tr("Шығу", "Выйти", "Sign out"), icon = SivaIcons.Logout, tone = 4, onClick = { vm.logout() }, modifier = Modifier.testTag("logout"))
                 RowItem(tr("Барлық құрылғыдан шығу", "Выйти на всех устройствах", "Sign out everywhere"), icon = SivaIcons.Logout, tone = 3,
                     onClick = { scope.launch { vm.account.logout(all = true) } })

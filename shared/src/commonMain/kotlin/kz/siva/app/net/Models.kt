@@ -146,5 +146,13 @@ data class AppConfig(
     }
 }
 
+/** GET/PUT /api/me/notifications (docs/api/notifications.md): the switches of the Telegram bot's messages */
+@Serializable data class QuietHours(val enabled: Boolean = false, val start: String = "22:00", val end: String = "08:00", val timezone: String = "")
+@Serializable data class NotifyPrefs(
+    val categories: Map<String, Boolean> = emptyMap(), val quietHours: QuietHours = QuietHours(), val dailyCap: Int = 3,
+    val locked: List<String> = emptyList(),
+)
+@Serializable data class NotifyResp(val prefs: NotifyPrefs = NotifyPrefs())
+
 @Serializable internal data class ErrorBody(val error: ErrorInfo? = null)
 @Serializable internal data class ErrorInfo(val code: String = "", val message: String = "")

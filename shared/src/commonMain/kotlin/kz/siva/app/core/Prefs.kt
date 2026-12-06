@@ -14,6 +14,8 @@ data class AppSettings(
     val spec: String = "",
     val course: Int = 0,
     val name: String = "",
+    /** StaticData.CITIES id; "" = not chosen */
+    val city: String = "",
     val apiOverride: String = "",
 )
 
@@ -31,13 +33,14 @@ class Prefs(private val p: Settings, private val env: AppEnv) {
         spec = p.getString("spec", ""),
         course = p.getInt("course", 0),
         name = p.getString("name", ""),
+        city = p.getString("city", ""),
         apiOverride = p.getString("api", ""),
     )
 
     fun update(f: (AppSettings) -> AppSettings) {
         val n = f(_s.value)
         p.putString("lang", n.lang.code); p.putString("theme", n.theme); p.putBoolean("onboarded", n.onboarded)
-        p.putString("spec", n.spec); p.putInt("course", n.course); p.putString("name", n.name); p.putString("api", n.apiOverride)
+        p.putString("spec", n.spec); p.putInt("course", n.course); p.putString("name", n.name); p.putString("city", n.city); p.putString("api", n.apiOverride)
         _s.value = n
     }
 
@@ -59,5 +62,5 @@ class Prefs(private val p: Settings, private val env: AppEnv) {
     /** API origin: the debug override (Settings → Developer), else the build's default (debug → local, release → prod) */
     val baseUrl: String get() = (value.apiOverride.takeIf { env.debug && it.isNotBlank() } ?: env.defaultApi).trimEnd('/')
 
-    fun clearAll() { for (k in listOf("lang", "theme", "onboarded", "spec", "course", "name", "api", "remind")) p.remove(k); _s.value = read(); _reminded.value = readReminded() }
+    fun clearAll() { for (k in listOf("lang", "theme", "onboarded", "spec", "course", "name", "city", "api", "remind")) p.remove(k); _s.value = read(); _reminded.value = readReminded() }
 }

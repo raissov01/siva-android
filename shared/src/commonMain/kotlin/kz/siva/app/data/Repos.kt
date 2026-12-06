@@ -24,6 +24,8 @@ import kz.siva.app.net.Content
 import kz.siva.app.net.InboxPage
 import kz.siva.app.net.InboxReadResp
 import kz.siva.app.net.MeResp
+import kz.siva.app.net.NotifyPrefs
+import kz.siva.app.net.NotifyResp
 import kz.siva.app.net.TokenStore
 import kotlinx.coroutines.IO
 
@@ -142,6 +144,15 @@ class AccountRepository(private val api: Api, private val tokens: TokenStore) {
         }
         return session(api.patch("/api/me", body))
     }
+
+    suspend fun notifications(): NotifyPrefs = ApiJson.decodeFromString(NotifyResp.serializer(), api.get("/api/me/notifications")).prefs
+
+    /** PUT /api/me/notifications with only the changed fields; the reply carries the full prefs */
+    suspend fun setNotifications(patch: kotlinx.serialization.json.JsonObject): NotifyPrefs =
+        ApiJson.decodeFromString(NotifyResp.serializer(), api.put("/api/me/notifications", patch)).prefs
+
+    /** GET /api/me/export: everything the server holds about the account, as the JSON text the site saves as a file */
+    suspend fun exportData(): String = api.get("/api/me/export")
 
     suspend fun logout(all: Boolean = false) {
         try { api.post("/api/auth/logout", buildJsonObject { if (all) put("all", true) }) } catch (_: ApiException) { /* signed out locally anyway */ }

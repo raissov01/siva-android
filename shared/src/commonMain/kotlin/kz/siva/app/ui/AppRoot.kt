@@ -82,6 +82,7 @@ import kz.siva.app.ui.screens.DetailScreen
 import kz.siva.app.ui.screens.HomeScreen
 import kz.siva.app.ui.screens.InboxScreen
 import kz.siva.app.ui.screens.LicencesScreen
+import kz.siva.app.ui.screens.NotifyScreen
 import kz.siva.app.ui.screens.OnboardingScreen
 import kz.siva.app.ui.screens.ProfileScreen
 import kz.siva.app.ui.screens.SavedScreen
@@ -126,6 +127,7 @@ object Routes {
     const val SIGNIN = "signin"
     const val CONSENT = "consent"
     const val SETTINGS = "settings"
+    const val NOTIFY = "notify"
     const val SAVED = "saved"
     const val LICENCES = "licences"
     const val SERVICES = "services"
@@ -204,6 +206,7 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
                         composable(Routes.SIGNIN) { SignInScreen(nav) }
                         composable(Routes.CONSENT) { ConsentScreen(nav) }
                         composable(Routes.SETTINGS) { SettingsScreen(nav) }
+                        composable(Routes.NOTIFY) { NotifyScreen(nav) }
                         composable(Routes.SAVED) { SavedScreen(nav) }
                         composable(Routes.LICENCES) { LicencesScreen(nav) }
                         composable(Routes.SERVICES) { kz.siva.app.services.ServicesScreen(nav) }

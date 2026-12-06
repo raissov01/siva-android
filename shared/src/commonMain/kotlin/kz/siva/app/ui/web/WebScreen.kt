@@ -278,9 +278,12 @@ object WebLinks {
         s.textContent='$HIDE_CHROME_CSS';(d.head||d.documentElement).appendChild(s);d.documentElement.setAttribute('data-siva-app','1');}catch(e){}})();
     """.trimIndent()
 
-    /** the page title without the site suffix ("Кесте · SIVA" -> "Кесте") */
+    /** what a web view reports as the title of a page without <title>: its address, often without the scheme */
+    private val ADDRESS_TITLE = Regex("""^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:\d+)?([/?#]\S*)?$|^[A-Za-z0-9.-]+:\d+([/?#]\S*)?$""")
+
+    /** the page title without the site suffix ("Кесте · SIVA" -> "Кесте"); "" for an address shown as the title */
     fun cleanTitle(t: String?): String = (t ?: "").substringBefore(" · SIVA").substringBefore(" | SIVA").substringBefore(" — SIVA").trim()
-        .takeUnless { it.equals("SIVA", true) || it.startsWith("http") } ?: ""
+        .takeUnless { it.equals("SIVA", true) || it.startsWith("http") || ADDRESS_TITLE.matches(it) } ?: ""
 }
 
 /**

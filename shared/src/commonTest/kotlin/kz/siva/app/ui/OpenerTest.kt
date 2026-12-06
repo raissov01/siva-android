@@ -392,6 +392,12 @@ class WebLinksTest {
         assertEquals("Гранттар", WebLinks.cleanTitle("Гранттар · SIVA"))
         assertEquals("", WebLinks.cleanTitle("SIVA"))
         assertEquals("", WebLinks.cleanTitle(null))
+        // a page without <title>: Android WebView reports its address without the scheme
+        assertEquals("", WebLinks.cleanTitle("127.0.0.1:8080/journey"))
+        assertEquals("", WebLinks.cleanTitle("studenthub.studywithraissov.com/subjects?t=1"))
+        assertEquals("", WebLinks.cleanTitle("studenthub.studywithraissov.com"))
+        assertEquals("GPA 3.5", WebLinks.cleanTitle("GPA 3.5"))
+        assertEquals("IELTS", WebLinks.cleanTitle("IELTS · SIVA"))
         assertTrue(WebLinks.HIDE_CHROME_CSS.contains("header.top") && WebLinks.HIDE_CHROME_CSS.contains("nav.tabbar") && WebLinks.HIDE_CHROME_CSS.contains("aside.sidenav") && WebLinks.HIDE_CHROME_CSS.contains(".install-chip"))
     }
 }

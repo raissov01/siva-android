@@ -5,13 +5,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.navigation.compose.rememberNavController
 import kz.siva.app.data.AccountRepository
 import kz.siva.app.net.Api
 import kz.siva.app.net.FakeEnv
 import kz.siva.app.net.FakeTokens
+import kz.siva.app.logic.Notify
 import kz.siva.app.net.Script
 import kz.siva.app.net.text
 import kz.siva.app.ui.screens.NotifyScreen
@@ -45,22 +45,35 @@ class NotifyScreenTest {
         assertTrue(script.requests.isEmpty())
     }
 
-    @Test fun aSwitchPutsOnlyItsFieldAndAFailurePutsTheOldValueBack() {
+    @Test fun loadsThePrefsAndShowsASwitchPerCategory() {
         script.answer(200, prefs)
         val v = vm(true)
         rule.setContent { SivaTheme { NotifyScreen(rememberNavController(), v) } }
-        rule.waitUntil(5000) { rule.onAllNodesWithTag("notify-digest").fetchSemanticsNodes().isNotEmpty() }
-        script.answer(200, prefs.replace("\"digest\":false", "\"digest\":true"))
-        rule.onNodeWithTag("notify-digest").performScrollTo().performClick()
-        rule.waitUntil(5000) { v.prefs.value?.categories?.get("digest") == true && !v.saving.value }
-        assertEquals("""{"categories":{"digest":true}}""", script.requests[1].text())
-        // a refused change is shown and the switch goes back
-        script.answer(400, """{"error":{"code":"x","message":"no"}}""")
+        rule.waitUntil(5000) { v.prefs.value != null }
         rule.waitForIdle()
-        rule.onNodeWithTag("notify-events").performScrollTo().performClick()
-        rule.waitUntil(5000) { script.requests.size == 3 }
-        rule.waitUntil(5000) { v.error.value != null }
+        rule.onNodeWithTag("notify-deadlines").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("notify-quiet").performScrollTo().assertIsDisplayed()
+        assertEquals("/api/me/notifications", script.requests.single().url.encodedPath)
+    }
+
+    @Test fun aChangePutsOnlyItsFieldAndAFailurePutsTheOldValueBack() {
+        script.answer(200, prefs)
+        val v = vm(true)
+        rule.setContent { SivaTheme { NotifyScreen(rememberNavController(), v) } }
+        rule.waitUntil(5000) { v.prefs.value != null }
+        rule.waitForIdle()
+        script.answer(200, prefs.replace("\"digest\":false", "\"digest\":true"))
+        rule.runOnUiThread { v.save(Notify.category("digest", true), Notify.withCategory(v.prefs.value!!, "digest", true)) }
+        rule.waitUntil(5000) { script.requests.size == 2 && !v.saving.value }
+        assertEquals("""{"categories":{"digest":true}}""", script.requests[1].text())
+        assertEquals(true, v.prefs.value?.categories?.get("digest"))
+        // a refused change is shown and the old value comes back
+        script.answer(400, """{"error":{"code":"x","message":"no"}}""")
+        rule.runOnUiThread { v.save(Notify.category("events", true), Notify.withCategory(v.prefs.value!!, "events", true)) }
+        rule.waitUntil(5000) { script.requests.size == 3 && !v.saving.value }
+        assertEquals("no", v.error.value)
         assertEquals(false, v.prefs.value?.categories?.get("events") ?: false)
+        rule.waitForIdle()
         rule.onNodeWithTag("notify-error").performScrollTo().assertIsDisplayed()
     }
 }

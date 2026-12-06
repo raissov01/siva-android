@@ -19,12 +19,16 @@ permissions:
 jobs:
   simulator:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
+      - name: Raise Gradle/Kotlin heap (release native compile OOMs at 2g)
+        run: |
+          mkdir -p ~/.gradle
+          printf 'org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8\nkotlin.daemon.jvmargs=-Xmx5g\n' >> ~/.gradle/gradle.properties
       - uses: actions/cache@v4
         with:
           path: ~/.konan
@@ -40,7 +44,7 @@ jobs:
       - name: Zip .app
         run: |
           cd build/ios-sim/Build/Products/Debug-iphonesimulator
-          ditto -c -k --keepParent iosApp.app "$GITHUB_WORKSPACE/siva-ios-simulator.app.zip"
+          APP=$(ls -d *.app | head -1); ditto -c -k --keepParent "$APP" "$GITHUB_WORKSPACE/siva-ios-simulator.app.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: siva-ios-simulator-app
@@ -54,12 +58,16 @@ jobs:
 
   device-unsigned:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
+      - name: Raise Gradle/Kotlin heap (release native compile OOMs at 2g)
+        run: |
+          mkdir -p ~/.gradle
+          printf 'org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8\nkotlin.daemon.jvmargs=-Xmx5g\n' >> ~/.gradle/gradle.properties
       - uses: actions/cache@v4
         with:
           path: ~/.konan
@@ -73,7 +81,7 @@ jobs:
       - name: Package unsigned .ipa
         run: |
           mkdir -p ipa/Payload
-          cp -R build/ios-dev/Build/Products/Release-iphoneos/iosApp.app ipa/Payload/
+          cp -R build/ios-dev/Build/Products/Release-iphoneos/*.app ipa/Payload/
           cd ipa && zip -qry ../siva-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:

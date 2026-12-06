@@ -66,6 +66,9 @@ jobs:
           key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: konan-${{ runner.os }}-
       - name: Build iosApp for device (unsigned)
+        # the optimised (Release) Kotlin/Native link runs out of the 2 GB heap gradle.properties gives the laptop
+        env:
+          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx5g\ -XX:MaxMetaspaceSize=1g\ -Dfile.encoding=UTF-8
         run: |
           xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' ARCHS=arm64 \

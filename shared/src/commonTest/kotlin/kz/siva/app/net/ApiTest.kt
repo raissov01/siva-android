@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kz.siva.app.data.AccountRepository
+import kz.siva.app.platform.WebCookies
 
 /** a scripted server: each request gets the next answer; requests are recorded */
 class Script {
@@ -69,6 +70,22 @@ class ApiTest {
         try { api.post("/api/auth/email/login", buildJsonObject { put("email", "x@y.kz") }); fail() } catch (e: ApiException) {
             assertEquals(403, e.status); assertEquals("email_not_verified", e.code); assertEquals("Подтвердите адрес", e.message)
         }
+    }
+
+    /** signing out clears the web views' sh_session too, also when the logout call cannot reach the server */
+    @Test fun logoutClearsTheWebCookieEvenOffline() = runTest {
+        val cleared = mutableListOf<String>()
+        val acc = AccountRepository(api, tokens, object : WebCookies { override fun clearSession(origin: String) { cleared += origin } })
+        tokens.set("t")
+        script.fail()
+        acc.logout()
+        assertNull(tokens.get())
+        assertEquals(listOf(base), cleared)
+        tokens.set("t2")
+        script.answer(500)
+        acc.logout()
+        assertNull(tokens.get())
+        assertEquals(2, cleared.size)
     }
 
     @Test fun unauthorizedDropsTheSession() = runTest {

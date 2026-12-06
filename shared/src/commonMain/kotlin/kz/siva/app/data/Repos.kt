@@ -1,5 +1,6 @@
 package kz.siva.app.data
 
+import kz.siva.app.platform.WebCookies
 import kz.siva.app.platform.nowMs
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineScope
@@ -87,7 +88,7 @@ class ContentRepository(private val api: Api, private val cache: CacheDao) : Con
 }
 
 /** Account: email sign-in, consent, profile, logout, delete (docs/ACCOUNTS.md, docs/api/email-auth.md). */
-class AccountRepository(private val api: Api, private val tokens: TokenStore) {
+class AccountRepository(private val api: Api, private val tokens: TokenStore, private val webCookies: WebCookies = WebCookies.None) {
     private val _me = MutableStateFlow<MeResp?>(null)
     /** null = not loaded yet; MeResp(user = null) = signed out */
     val me: StateFlow<MeResp?> = _me.asStateFlow()
@@ -144,15 +145,20 @@ class AccountRepository(private val api: Api, private val tokens: TokenStore) {
     }
 
     suspend fun logout(all: Boolean = false) {
-        try { api.post("/api/auth/logout", buildJsonObject { if (all) put("all", true) }) } catch (_: ApiException) { /* signed out locally anyway */ }
+        // signed out locally anyway: offline, a server error, or the call cancelled
+        try { api.post("/api/auth/logout", buildJsonObject { if (all) put("all", true) }) } catch (_: ApiException) { } finally { signedOut() }
+    }
+
+    /** the token, the account and the web views' sh_session go together */
+    private fun signedOut() {
         tokens.set(null)
         _me.value = MeResp()
+        webCookies.clearSession(api.baseUrl.trimEnd('/'))
     }
 
     suspend fun deleteAccount() {
         api.delete("/api/me", buildJsonObject { put("confirm", "DELETE") })
-        tokens.set(null)
-        _me.value = MeResp()
+        signedOut()
     }
 
     fun setUnread(n: Int) { _me.value = _me.value?.copy(inboxUnread = n) }

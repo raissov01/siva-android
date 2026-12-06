@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
+import android.webkit.CookieManager
 import android.widget.Toast
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -20,6 +21,7 @@ import kotlinx.datetime.toInstant
 import kz.siva.app.data.SivaDb
 import kz.siva.app.logic.AlmatyDate
 import kz.siva.app.net.TokenStore
+import kz.siva.app.ui.web.WebLinks
 import org.koin.dsl.module
 
 class AndroidPlatformActions(private val ctx: Context) : PlatformActions {
@@ -48,6 +50,17 @@ class AndroidPlatformActions(private val ctx: Context) : PlatformActions {
     }
 }
 
+/** sign-out: the site's sh_session in the WebView cookie store expires at once (host-only, like the server's) */
+class AndroidWebCookies : WebCookies {
+    override fun clearSession(origin: String) {
+        runCatching {
+            val cm = CookieManager.getInstance()
+            cm.setCookie(origin, WebLinks.cookieLine(null, origin.startsWith("https://")))
+            cm.flush()
+        }
+    }
+}
+
 /** everything the shared graph needs from Android */
 fun androidModule(ctx: Context, env: AppEnv) = module {
     single { env }
@@ -56,4 +69,5 @@ fun androidModule(ctx: Context, env: AppEnv) = module {
     single<HttpClientEngine> { OkHttp.create() }
     single<RoomDatabase.Builder<SivaDb>> { Room.databaseBuilder<SivaDb>(ctx, ctx.getDatabasePath("siva.db").absolutePath) }
     single<PlatformActions> { AndroidPlatformActions(ctx) }
+    single<WebCookies> { AndroidWebCookies() }
 }

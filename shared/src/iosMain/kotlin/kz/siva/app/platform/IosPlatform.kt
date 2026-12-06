@@ -49,6 +49,11 @@ import platform.Security.kSecReturnData
 import platform.Security.kSecValueData
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
+import platform.WebKit.WKWebsiteDataStore
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
+import kz.siva.app.ui.web.WebLinks
+import kz.siva.app.ui.web.sessionCookies
 import platform.Foundation.CFBridgingRelease
 import platform.Foundation.CFBridgingRetain
 
@@ -108,6 +113,17 @@ class IosPlatformActions : PlatformActions {
         openUrl(AlmatyDate.googleCalendarUrl(title, date, time?.take(5)?.takeIf { AlmatyDate.isHm(it) }, location = place))
 }
 
+/** sign-out: the site's sh_session leaves the web views' (default) WKWebsiteDataStore at once */
+class IosWebCookies : WebCookies {
+    override fun clearSession(origin: String) {
+        val host = WebLinks.hostOf(origin)
+        dispatch_async(dispatch_get_main_queue()) {
+            val store = WKWebsiteDataStore.defaultDataStore().httpCookieStore
+            store.getAllCookies { all -> for (c in sessionCookies(all, host)) store.deleteCookie(c) {} }
+        }
+    }
+}
+
 @OptIn(ExperimentalForeignApi::class)
 private fun documentsPath(): String {
     val url = NSFileManager.defaultManager.URLForDirectory(NSDocumentDirectory, NSUserDomainMask, null, true, null)
@@ -122,4 +138,5 @@ fun iosModule(env: AppEnv) = module {
     single<HttpClientEngine> { Darwin.create { configureSession { setHTTPCookieStorage(null); setHTTPShouldSetCookies(false) } } }
     single<RoomDatabase.Builder<SivaDb>> { Room.databaseBuilder<SivaDb>(name = documentsPath() + "/siva.db").setDriver(BundledSQLiteDriver()) }
     single<PlatformActions> { IosPlatformActions() }
+    single<WebCookies> { IosWebCookies() }
 }

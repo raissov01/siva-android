@@ -11,6 +11,7 @@ import kz.siva.app.data.LocalRepository
 import kz.siva.app.data.SivaDb
 import kz.siva.app.net.Api
 import kz.siva.app.net.ApiEnv
+import kz.siva.app.platform.WebCookies
 import kz.siva.app.ui.RootViewModel
 import kz.siva.app.ui.CatalogViewModel
 import kz.siva.app.ui.screens.AccountViewModel
@@ -51,7 +52,7 @@ val appModule = module {
     single { get<RoomDatabase.Builder<SivaDb>>().setQueryCoroutineContext(Dispatchers.IO).build() }
     single { get<SivaDb>().cache() }
     single { ContentRepository(get(), get()) }
-    single { AccountRepository(get(), get()) }
+    single { AccountRepository(get(), get(), getOrNull<WebCookies>() ?: WebCookies.None) }
     single { InboxRepository(get()) }
     single { LocalRepository(get()) }
     single { kz.siva.app.services.CafeRepository(get()) }

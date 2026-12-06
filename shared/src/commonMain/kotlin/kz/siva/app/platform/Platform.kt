@@ -12,6 +12,16 @@ interface PlatformActions {
     fun addToCalendar(title: String, date: LocalDate, time: String?, place: String?)
 }
 
+/**
+ * The in-app web views' cookie store (Android CookieManager, iOS WKWebsiteDataStore): when the app signs out, the
+ * page's sh_session is removed at once, even if the logout request never reached the server.
+ */
+interface WebCookies {
+    fun clearSession(origin: String)
+
+    object None : WebCookies { override fun clearSession(origin: String) {} }
+}
+
 /** build facts the app shell passes in (Android BuildConfig, iOS Info.plist) */
 data class AppEnv(
     val debug: Boolean,

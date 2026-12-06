@@ -256,7 +256,9 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
             }
             val tabId = TAB_ROUTES.entries.firstOrNull { it.value == route }?.key
             Column(Modifier.fillMaxSize().testTagsAsResourceIdCompat().background(Siva.c.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-                Box(Modifier.weight(1f).statusBarsPadding()) {
+                // edge-to-edge: a tab root has the tab bar under it (it pads for the navigation bar itself); every other
+                // screen ends above the navigation bar here, so no screen draws its last row under the gesture handle
+                Box(Modifier.weight(1f).statusBarsPadding().then(if (tabId == null) Modifier.navigationBarsPadding() else Modifier)) {
                     val start = remember { if (s.onboarded) Routes.HOME else Routes.ONBOARDING }
                     val header: @Composable (String) -> Unit = { id ->
                         val t = Nav.TABS.first { it.id == id }

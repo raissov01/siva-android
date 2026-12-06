@@ -16,6 +16,12 @@ import kz.siva.app.feature.campus.roommates.RmNewViewModel
 import kz.siva.app.feature.campus.roommates.RmRequestsViewModel
 import kz.siva.app.feature.campus.roommates.RoommatesApi
 import kz.siva.app.feature.campus.roommates.RoommatesHomeViewModel
+import kz.siva.app.feature.campus.mentors.MentorsApi
+import kz.siva.app.feature.campus.mentors.MentorsHomeViewModel
+import kz.siva.app.feature.campus.mentors.MentorsMeViewModel
+import kz.siva.app.feature.campus.surveys.SurveyFlowViewModel
+import kz.siva.app.feature.campus.surveys.SurveyListViewModel
+import kz.siva.app.feature.campus.surveys.SurveysApi
 import kz.siva.app.net.MeResp
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
@@ -47,4 +53,12 @@ val campusFeatureModule = module {
     viewModelOf(::RmListingViewModel)
     viewModelOf(::RmNewViewModel)
     viewModelOf(::RmRequestsViewModel)
+
+    single { MentorsApi(get()) }
+    viewModelOf(::MentorsHomeViewModel)
+    viewModelOf(::MentorsMeViewModel)
+
+    single { SurveysApi(get()) }
+    viewModelOf(::SurveyListViewModel)
+    viewModelOf(::SurveyFlowViewModel)
 }

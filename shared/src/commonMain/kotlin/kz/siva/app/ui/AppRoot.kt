@@ -127,6 +127,8 @@ class RootViewModel(
     /** the avatar's letter: the account name, else the onboarding name */
     /** the server's FEATURE_* switches (empty until /api/config or its cached copy is read) */
     val features = content.config.map { it.features }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    /** the server offers Platonus (AppConfig.platonus); off = no Platonus UI anywhere */
+    val platonus = content.config.map { it.platonus }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val signedIn = account.signedIn
     val initial = combine(account.me, settings.state) { me, s -> (me?.user?.name?.takeIf { it.isNotBlank() } ?: s.name).trim().take(1).uppercase() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, "")
@@ -254,6 +256,7 @@ fun AppRoot(startRoute: String? = null, vm: RootViewModel = koinViewModel()) {
             val initial by vm.initial.collectAsStateWithLifecycle()
             val features by vm.features.collectAsStateWithLifecycle()
             val signedIn by vm.signedIn.collectAsStateWithLifecycle()
+            val platonus by vm.platonus.collectAsStateWithLifecycle()
             val back: () -> Unit = { nav.popBackStack() }
             val signIn: () -> Unit = { nav.navigate(Routes.SIGNIN) { launchSingleTop = true } }
             val openWeb: (String) -> Unit = { p -> nav.navigate(Routes.web(p)) }
@@ -323,7 +326,7 @@ fun AppRoot(startRoute: String? = null, vm: RootViewModel = koinViewModel()) {
                         composable(Routes.MAP) { kz.siva.app.services.MapScreen(nav) }
                         composable(Routes.CLUBS) { kz.siva.app.services.ClubsScreen(nav) }
                         composable(Routes.CLUB) { e -> kz.siva.app.services.ClubScreen(nav, e.argString("id")?.toLongOrNull() ?: 0) }
-                        composable(Routes.GRADES) { GradesScreen(onBack = back, onOpen = { r -> gradesLink(r)?.let { nav.navigate(it) } }) }
+                        composable(Routes.GRADES) { GradesScreen(onBack = back, onOpen = { r -> gradesLink(r)?.let { nav.navigate(it) } }, platonus = platonus) }
                         composable(Routes.GPA) { GpaSimScreen(onBack = back) }
                         composable(Routes.SESSION_CALC) { SessionCalcScreen(onBack = back) }
                         composable(Routes.APPS) { kz.siva.app.services.ApplicationsScreen(nav) }

@@ -86,7 +86,7 @@ fun navCtxOf(cfg: AppConfig, content: Content, me: MeResp?, social: Boolean) = N
     sections = NavSections.SectionData.of(content, cfg.features),
     signedIn = me?.user != null,
     console = me?.user != null && (me.console || me.user.role == "admin"),
-    platonus = cfg.platonusConnect,
+    platonus = cfg.platonus,
     social = social,
 )
 

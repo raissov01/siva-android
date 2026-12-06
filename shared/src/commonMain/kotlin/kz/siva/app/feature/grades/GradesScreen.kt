@@ -28,12 +28,15 @@ import org.koin.compose.viewmodel.koinViewModel
 /**
  * «Бағалар»: the Platonus gradebook (read only, from the server) and the student's own score sheet (device only), plus links
  * to the GPA calculator and the session calculator. [onOpen] gets [ROUTE_GPA_SIM] or [ROUTE_SESSION_CALC]; the host wires them.
+ * [platonus] false (the server offers no Platonus, AppConfig.platonus): only the score sheet, no gradebook tab, no
+ * session calculator (it is the gradebook in what-if mode).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GradesScreen(onBack: () -> Unit, onOpen: (route: String) -> Unit, vm: GradesViewModel = koinViewModel()) {
+fun GradesScreen(onBack: () -> Unit, onOpen: (route: String) -> Unit, platonus: Boolean = true, vm: GradesViewModel = koinViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
-    var tab by remember { mutableStateOf(0) }
+    var picked by remember { mutableStateOf(0) }
+    val tab = if (platonus) picked else 1
     var own by remember { mutableStateOf<String?>(null) }
     var journal by remember { mutableStateOf<PlGradeSubject?>(null) }
     val c = Siva.c
@@ -42,10 +45,10 @@ fun GradesScreen(onBack: () -> Unit, onOpen: (route: String) -> Unit, vm: Grades
             if (tab == 0) IconButton({ vm.refresh() }) { SIcon(SivaIcons.Chart, contentDescription = tx("Жаңарту", "Обновить")) }
         }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
+            if (platonus) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip(tx("Platonus журналы", "Журнал Platonus"), tab == 0, { tab = 0 })
-                    Chip(tx("Баға есебі", "Личный учёт"), tab == 1, { tab = 1 })
+                    Chip(tx("Platonus журналы", "Журнал Platonus"), tab == 0, { picked = 0 })
+                    Chip(tx("Баға есебі", "Личный учёт"), tab == 1, { picked = 1 })
                 }
             }
             if (tab == 0) journalItems(ui, vm, onOpen) { journal = it }

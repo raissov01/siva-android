@@ -132,8 +132,14 @@ data class AppConfig(
     val reportUrl: String = "",
     /** the server offers the Platonus link (lib/config.ts platonusConnect) */
     val platonusConnect: Boolean = false,
+    /** the server offers the sign-in with Platonus credentials (lib/config.ts platonusLogin) */
+    val platonusLogin: Boolean = false,
 ) {
     fun on(f: String) = features[f] == true
+
+    /** any Platonus UI (the gradebook, its home action, its catalog module) shows only while the server offers Platonus:
+        both switches off means it is turned off on purpose, and the app shows no Platonus entry at all */
+    val platonus: Boolean get() = platonusConnect || platonusLogin
 
     companion object {
         fun parse(body: String): AppConfig {
@@ -141,7 +147,7 @@ data class AppConfig(
             fun str(k: String) = (root[k] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: ""
             fun bool(k: String) = (root[k] as? JsonPrimitive)?.booleanOrNull ?: false
             val f = (root["features"] as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.booleanOrNull?.let { k to it } }.toMap()
-            return AppConfig(str("botUsername"), bool("emailAuth"), f, str("reportUrl"), bool("platonusConnect"))
+            return AppConfig(str("botUsername"), bool("emailAuth"), f, str("reportUrl"), bool("platonusConnect"), bool("platonusLogin"))
         }
     }
 }

@@ -218,23 +218,28 @@ fun HomeScreen(nav: NavController, vm: HomeViewModel = koinViewModel(), cat: Cat
     }
 }
 
-/** the 2×2 quick actions (today.tsx HomeActions): ask the AI, the GPA simulator, a certificate, Platonus */
+/** the quick actions of «Бүгін», in order. Platonus only while the server offers it ([kz.siva.app.net.AppConfig.platonus]):
+    the site keeps the tile and sends it to the grades page, but with Platonus turned off the app shows no Platonus entry */
+internal fun homeActionIds(platonus: Boolean): List<String> = listOf("ai", "gpa", "certificates") + if (platonus) listOf("platonus") else emptyList()
+
+/** the 2×2 quick actions (today.tsx HomeActions): ask the AI, the GPA simulator, a certificate, Platonus ([homeActionIds]) */
 @Composable
 private fun HomeActions(nav: NavController, platonus: Boolean, signedIn: Boolean) {
-    val acts = listOf(
-        Triple("ai", SivaIcons.Spark, tr("ЖИ-ден сұра", "Спроси ИИ", "Ask the AI")),
-        Triple("gpa", SivaIcons.Calc, tr("GPA симулятор", "Симулятор GPA", "GPA simulator")),
-        Triple("certificates", SivaIcons.Doc, tr("Анықтама алу", "Получить справку", "Get a certificate")),
-        Triple("platonus", SivaIcons.Chart, "Platonus"),
+    val all = mapOf(
+        "ai" to (SivaIcons.Spark to tr("ЖИ-ден сұра", "Спроси ИИ", "Ask the AI")),
+        "gpa" to (SivaIcons.Calc to tr("GPA симулятор", "Симулятор GPA", "GPA simulator")),
+        "certificates" to (SivaIcons.Doc to tr("Анықтама алу", "Получить справку", "Get a certificate")),
+        "platonus" to (SivaIcons.Chart to "Platonus"),
     )
+    val acts = homeActionIds(platonus).map { id -> all.getValue(id).let { (icon, label) -> Triple(id, icon, label) } }
     val titles = acts.associate { it.first to it.third }
     val run = { id: String ->
         when (id) {
             "ai" -> nav.openTab("ai")
             "gpa" -> nav.openView("gpa", titles.getValue(id))
             "certificates" -> nav.openView("certificates", titles.getValue(id))
-            // without the server's Platonus link: the grades page; signed out, the site asks to sign in first
-            else -> if (!platonus) nav.openView("grades") else if (!signedIn) nav.navigate(Routes.SIGNIN) else nav.openView("grades?t=platonus", "Platonus")
+            // signed out, the site asks to sign in first
+            else -> if (!signedIn) nav.navigate(Routes.SIGNIN) else nav.openView("grades?t=platonus", "Platonus")
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -248,6 +253,7 @@ private fun HomeActions(nav: NavController, platonus: Boolean, signedIn: Boolean
                     }
                 }
             }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
     }
 }

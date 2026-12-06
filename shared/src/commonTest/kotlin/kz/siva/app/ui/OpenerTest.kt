@@ -253,6 +253,17 @@ class OpenerTest {
         assertTrue(c.signedIn && c.console && c.platonus && c.sections!!.loading)
         val anon = navCtxOf(AppConfig(), Content(source = "api"), MeResp(), social = false)
         assertTrue(!anon.signedIn && !anon.console && !anon.sections!!.loading)
+        // the Platonus sign-in alone also counts as Platonus offered; neither = no Platonus anywhere
+        assertTrue(navCtxOf(AppConfig(platonusLogin = true), Content(source = "api"), MeResp(), social = false).platonus)
+        assertTrue(!anon.platonus)
+    }
+
+    @Test fun noPlatonusEntryWhileTheServerOffersNone() {
+        assertEquals(listOf("ai", "gpa", "certificates"), kz.siva.app.ui.screens.homeActionIds(platonus = false))
+        assertEquals(listOf("ai", "gpa", "certificates", "platonus"), kz.siva.app.ui.screens.homeActionIds(platonus = true))
+        val off = navCtxOf(AppConfig(features = mapOf("cafe" to true)), Content(source = "api"), MeResp(User(id = 1)), social = false)
+        val mods = Nav.allSections(off).flatMap { it.items } + Nav.hubMenu("profile", off).let { it.primary + it.more + it.console }
+        assertTrue(mods.none { it.id == "platonus" || it.view.contains("platonus") }, mods.map { it.id }.toString())
     }
 }
 
@@ -448,7 +459,9 @@ class AppConfigTest {
     @Test fun everyFlagUnknownOnesKeptBadOnesDropped() {
         val c = AppConfig.parse("""{"botUsername":"b","emailAuth":true,"features":{"cafe":true,"examsim":false,"brand_new":true,"odd":"yes","nil":null},"platonusConnect":true,"mapSatellite":null,"webPush":{"enabled":true}}""")
         assertEquals(mapOf("cafe" to true, "examsim" to false, "brand_new" to true), c.features)
-        assertTrue(c.platonusConnect && c.emailAuth && c.on("brand_new") && !c.on("odd"))
+        assertTrue(c.platonusConnect && c.emailAuth && c.on("brand_new") && !c.on("odd") && c.platonus && !c.platonusLogin)
+        assertTrue(AppConfig.parse("""{"platonusLogin":true}""").platonus)
+        assertTrue(!AppConfig.parse("""{"platonusConnect":false,"platonusLogin":false}""").platonus)
         assertEquals(AppConfig(), AppConfig.parse("{}"))
     }
 }

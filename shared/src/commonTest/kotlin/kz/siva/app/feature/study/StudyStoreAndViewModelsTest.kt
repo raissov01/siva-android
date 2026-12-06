@@ -163,27 +163,27 @@ class StudyStoreAndViewModelsTest {
 
     @Test fun aLearnPassRepeatsMissedCardsAndScoresOnlyFirstTryAnswers() {
         val vm = CardsViewModel(store(), src())
-        val d = vm.createDeck("D", "a — 1\nb — 2\nc — 3", "x", t0)
+        val d = vm.createDeck("D", "aa — one1\nbb — two2\ncc — thr3", "x", t0)
         vm.startStudy(d.id, StudySession.LEARN)
         assertEquals(3, vm.session.value?.total)
         vm.flip(); assertTrue(vm.session.value!!.flipped)
         vm.grade(false) // a missed: goes to the end
-        assertEquals(listOf("b", "c", "a"), vm.session.value!!.queue.map { it.q })
+        assertEquals(listOf("bb", "cc", "aa"), vm.session.value!!.queue.map { it.q })
         vm.grade(true); vm.grade(true); vm.grade(true) // b, c, then a again (not first try)
         val done = vm.session.value!!
         assertTrue(done.finished)
         assertEquals(2, done.firstOk)
         assertEquals(67, done.percent)
-        assertEquals(listOf("a"), done.wrong)
+        assertEquals(listOf("aa"), done.wrong)
         vm.endStudy()
         assertNull(vm.session.value)
     }
 
     @Test fun examModeShufflesWithTheGivenShuffleAndDeletingTheDeckEndsItsPass() {
         val vm = CardsViewModel(store(), src())
-        val d = vm.createDeck("D", "a — 1\nb — 2", "x", t0)
+        val d = vm.createDeck("D", "aa — one1\nbb — two2", "x", t0)
         vm.startStudy(d.id, StudySession.EXAM) { it.reversed() }
-        assertEquals(listOf("b", "a"), vm.session.value!!.queue.map { it.q })
+        assertEquals(listOf("bb", "aa"), vm.session.value!!.queue.map { it.q })
         vm.deleteDeck(d.id)
         assertNull(vm.session.value)
         vm.startStudy("missing", StudySession.LEARN)
@@ -195,7 +195,7 @@ class StudyStoreAndViewModelsTest {
     @Test fun reviewQueueAnswersScheduleAndLogTheActivity() {
         val s = store()
         val cards = CardsViewModel(s, src())
-        val d = cards.createDeck("D", "a — 1\nb — 2", "x", t0)
+        val d = cards.createDeck("D", "aa — one1\nbb — two2", "x", t0)
         val vm = ReviewViewModel(s, src())
         assertEquals(2, vm.dueCount(now = t0))
         vm.start(now = t0)
@@ -219,7 +219,7 @@ class StudyStoreAndViewModelsTest {
     @Test fun theRetentionChoiceIsStoredAndMovesTheIntervals() {
         val s = store()
         val vm = ReviewViewModel(s, src())
-        CardsViewModel(s, src()).createDeck("D", "a — 1", "x", t0)
+        CardsViewModel(s, src()).createDeck("D", "aa — one1", "x", t0)
         vm.start(now = t0)
         val at90 = vm.preview(t0)!!
         vm.setRetention(0.85)

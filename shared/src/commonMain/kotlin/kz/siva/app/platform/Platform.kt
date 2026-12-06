@@ -19,6 +19,13 @@ interface PlatformActions {
 interface WebCookies {
     fun clearSession(origin: String)
 
+    /**
+     * Everything the web views keep for the site: all cookies, localStorage (the site's 'studenthub.v1' with its chat
+     * and profile), IndexedDB ('studenthub-study'), caches. The session ended or the account was deleted: the next
+     * person on the phone must not open the previous one's pages.
+     */
+    fun clearAll(origin: String) = clearSession(origin)
+
     object None : WebCookies { override fun clearSession(origin: String) {} }
 }
 

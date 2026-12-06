@@ -61,6 +61,20 @@ val appModule = module {
     single { get<SivaDb>().cache() }
     single { ContentRepository(get(), get()) }
     single { AccountRepository(get(), get(), getOrNull<WebCookies>() ?: WebCookies.None) }
+    single {
+        val prefs: Prefs = get()
+        kz.siva.app.data.SessionJanitor(get(), get<AccountRepository>().me, get(), { prefs.baseUrl }, getOrNull<WebCookies>() ?: WebCookies.None,
+            accountCaches = listOf(
+                { get<kz.siva.app.feature.timetable.TimetableRepository>().clear() },
+                { get<kz.siva.app.feature.grades.GradesStore>().clearAll() },
+                { get<kz.siva.app.feature.quiz.LiveIdentityStore>().clear() },
+                { get<kz.siva.app.feature.social.SocialRepository>().clear() },
+            ),
+            deviceCaches = listOf(
+                { get<kz.siva.app.feature.study.StudyStore>().clearAll() },
+                { get<kz.siva.app.feature.ai.ChatStore>().save(emptyList()) },
+            ))
+    }
     single { InboxRepository(get()) }
     single { LocalRepository(get()) }
     single { kz.siva.app.services.CafeRepository(get()) }

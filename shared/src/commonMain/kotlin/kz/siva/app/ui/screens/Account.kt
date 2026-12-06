@@ -53,16 +53,12 @@ import kz.siva.app.core.lt
 import kz.siva.app.core.tr
 import kz.siva.app.data.AccountRepository
 import kz.siva.app.data.LocalRepository
-import kz.siva.app.feature.grades.GradesStore
-import kz.siva.app.feature.quiz.LiveIdentityStore
-import kz.siva.app.feature.timetable.TimetableRepository
 import kz.siva.app.logic.StaticData
 import kz.siva.app.logic.Universities
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import kz.siva.app.net.ApiException
-import kz.siva.app.feature.social.SocialRepository
 import kz.siva.app.ui.Routes
 import kz.siva.app.ui.components.BtnKind
 import kz.siva.app.ui.components.Chip
@@ -81,10 +77,7 @@ class AccountViewModel(
     val account: AccountRepository,
     val settings: Prefs,
     private val local: LocalRepository,
-    private val officialTt: TimetableRepository,
-    private val grades: GradesStore,
-    private val liveIds: LiveIdentityStore,
-    private val social: SocialRepository,
+    private val janitor: kz.siva.app.data.SessionJanitor,
 ) : ViewModel() {
     val me = account.me
     val signedIn = account.signedIn
@@ -99,9 +92,9 @@ class AccountViewModel(
      * campus services and the other quiz screens keep nothing on the device. «Студент ағыны» forgets its kept feed
      * pages, topics, probe and the «Саған сай» seen marks.
      */
-    fun logout(all: Boolean = false) = act { try { account.logout(all) } finally { clearFeatureData() } }
-    fun delete(done: () -> Unit) = act { account.deleteAccount(); clearFeatureData(); local.wipe(); settings.clearAll(); done() }
-    private fun clearFeatureData() { officialTt.clear(); grades.clearAll(); liveIds.clear(); social.clear() }
+    fun logout(all: Boolean = false) = act { try { account.logout(all) } finally { janitor.accountData() } }
+    /** the account and everything of it on the device, the study tools and the AI chat included ([SessionJanitor.deviceData]) */
+    fun delete(done: () -> Unit) = act { account.deleteAccount(); janitor.deviceData(); local.wipe(); settings.clearAll(); done() }
     fun refresh() = viewModelScope.launch { if (account.signedIn.value) runCatching { account.refreshMe() } }
 
     /**

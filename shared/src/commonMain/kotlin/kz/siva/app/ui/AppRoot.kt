@@ -121,6 +121,7 @@ class RootViewModel(
     val settings: Prefs,
     private val account: AccountRepository,
     private val content: ContentRepository,
+    private val janitor: kz.siva.app.data.SessionJanitor,
 ) : ViewModel() {
     val unread = account.me.map { it?.inboxUnread ?: 0 }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     val needsConsent = account.me.map { it?.needsConsent == true }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -133,8 +134,14 @@ class RootViewModel(
     val initial = combine(account.me, settings.state) { me, s -> (me?.user?.name?.takeIf { it.isNotBlank() } ?: s.name).trim().take(1).uppercase() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
+    private var started = false
+
     fun start() {
+        if (started) return
+        started = true
         content.refreshQuietly()
+        // whatever ends the session (or switches the account), the previous account's data leaves the device
+        janitor.watch(viewModelScope)
         // signed in or out (also inside a web page, whose session is written back to the token store): reload /api/me
         viewModelScope.launch {
             account.signedIn.drop(1).distinctUntilChanged().collect { runCatching { account.refreshMe() } }

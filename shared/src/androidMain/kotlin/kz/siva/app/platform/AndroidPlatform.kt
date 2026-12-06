@@ -59,6 +59,18 @@ class AndroidWebCookies : WebCookies {
             cm.flush()
         }
     }
+
+    /** the app's web views only ever show the site: all their cookies and web storage go (on the main thread) */
+    override fun clearAll(origin: String) {
+        clearSession(origin)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching {
+                android.webkit.WebStorage.getInstance().deleteAllData()
+                val cm = CookieManager.getInstance()
+                cm.removeAllCookies { cm.flush() }
+            }
+        }
+    }
 }
 
 /** everything the shared graph needs from Android */

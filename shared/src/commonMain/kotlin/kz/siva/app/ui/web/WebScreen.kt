@@ -449,7 +449,7 @@ object WebLinks {
 @Composable
 expect fun PlatformWebView(state: WebState, session: WebSession, appToken: String?, holder: WebHolder, modifier: Modifier)
 
-/** the system back gesture (Android); iOS has none, the top bar's back is the way */
+/** the system back (Android back button and gesture, iOS edge swipe): enabled while the page has history to walk back */
 @Composable
 expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)
 

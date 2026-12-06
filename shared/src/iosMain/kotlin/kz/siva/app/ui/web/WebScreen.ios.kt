@@ -1,6 +1,8 @@
 package kz.siva.app.ui.web
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -48,9 +50,16 @@ import platform.WebKit.WKWebViewConfiguration
 import platform.darwin.NSObject
 import kz.siva.app.ui.theme.Siva
 
-/** iOS has no system back gesture for Compose screens: the top bar's back arrow walks the page history first. */
+/**
+ * The iOS edge swipe-back: ComposeUIViewController hands it to the NavigationEventDispatcher (UIKitNavigationEventInput),
+ * which ui-backhandler's BackHandler listens to in CMP 1.10 (deprecated there for navigationevent-compose's handler,
+ * which is not among the app's libraries). An enabled handler here wins over the NavHost's pop, so the swipe walks the
+ * page history first, like the top bar's arrow.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Suppress("DEPRECATION")
 @Composable
-actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {}
+actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) = BackHandler(enabled, onBack)
 
 /**
  * WKWebView of a site page (NOT compiled on the Linux laptop: first compiled by the macOS CI), kept in [holder] with
@@ -80,7 +89,9 @@ actual fun PlatformWebView(state: WebState, session: WebSession, appToken: Strin
             WKWebView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0), configuration = cfg).also { w ->
                 w.navigationDelegate = nav
                 w.UIDelegate = ui
-                w.allowsBackForwardNavigationGestures = true
+                // one back gesture only: the Compose edge swipe (PlatformBackHandler) walks the history, WebKit's own
+                // swipe would fight it over the same edge
+                w.allowsBackForwardNavigationGestures = false
                 holder.view = w
                 // the view holds its delegates weakly: the holder keeps them alive
                 holder.keep = listOf(nav, ui)
@@ -95,6 +106,11 @@ actual fun PlatformWebView(state: WebState, session: WebSession, appToken: Strin
             override fun canGoBack() = web.canGoBack
             override fun goBack() { web.goBack() }
         }
+    }
+    // the site's client-side navigation (history.pushState) moves the history without a page load, so no delegate call:
+    // the back handler's enabled state follows WKWebView.canGoBack itself
+    LaunchedEffect(web, state) {
+        while (true) { state.canGoBack = web.canGoBack; kotlinx.coroutines.delay(400) }
     }
     LaunchedEffect(web, appToken) {
         val store = web.configuration.websiteDataStore.httpCookieStore

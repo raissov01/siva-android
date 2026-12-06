@@ -232,7 +232,7 @@ private class SivaUIDelegate(var session: WebSession) : NSObject(), WKUIDelegate
      */
     private fun fromSite(frame: WKFrameInfo): Boolean {
         val o = frame.securityOrigin
-        return o.host.equals(session.host, ignoreCase = true) && o.protocol.equals(if (session.secure) "https" else "http", ignoreCase = true)
+        return session.isOwnFrame(o.host, o.protocol)
     }
 
     override fun webView(webView: WKWebView, runJavaScriptAlertPanelWithMessage: String, initiatedByFrame: WKFrameInfo, completionHandler: () -> Unit) {

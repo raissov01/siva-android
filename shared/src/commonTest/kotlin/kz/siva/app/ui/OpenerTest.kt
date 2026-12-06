@@ -494,4 +494,16 @@ class AppConfigTest {
         assertTrue(!AppConfig.parse("""{"platonusConnect":false,"platonusLogin":false}""").platonus)
         assertEquals(AppConfig(), AppConfig.parse("{}"))
     }
+
+    @Test fun onlyTheSitesOwnFramesRaisePanels() {
+        val s = WebSession("https://siva.kz", {}, {}, {}, "kk")
+        assertTrue(s.isOwnFrame("siva.kz", "https"))
+        assertTrue(s.isOwnFrame("SIVA.kz", "HTTPS"))
+        kotlin.test.assertFalse(s.isOwnFrame("evil.tld", "https"))
+        kotlin.test.assertFalse(s.isOwnFrame("siva.kz.evil.tld", "https"))
+        kotlin.test.assertFalse(s.isOwnFrame("siva.kz", "http"))
+        kotlin.test.assertFalse(s.isOwnFrame("", ""))
+        kotlin.test.assertFalse(s.isOwnFrame(null, "https"))
+        assertTrue(WebSession("http://10.0.2.2:8080", {}, {}, {}, "kk").isOwnFrame("10.0.2.2", "http"))
+    }
 }

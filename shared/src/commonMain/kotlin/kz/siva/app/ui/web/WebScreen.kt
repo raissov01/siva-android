@@ -152,6 +152,10 @@ class WebSession(
     val host: String get() = WebLinks.hostOf(origin)
     val secure: Boolean get() = origin.startsWith("https://")
 
+    /** a frame of the site itself (its securityOrigin host and scheme): only those may raise a JS alert, confirm or prompt panel */
+    fun isOwnFrame(host: String?, scheme: String?): Boolean =
+        !host.isNullOrEmpty() && host.equals(this.host, ignoreCase = true) && scheme.equals(if (secure) "https" else "http", ignoreCase = true)
+
     fun openOutside(url: String) { if (WebLinks.canOpenOutside(url)) openUrl(url) }
 
     /**

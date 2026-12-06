@@ -9,6 +9,8 @@ import kz.siva.app.net.ApiJson
 sealed interface PlLoad {
     /** the student is not signed in: nothing to read */
     data object SignedOut : PlLoad
+    /** the server offers no Platonus (AppConfig.platonus false: platonusConnect and platonusLogin both off): no request */
+    data object Off : PlLoad
     /** [fromCache]: the server could not be reached, this is the copy saved on this phone last time */
     data class Ok(val data: PlatonusData, val fromCache: Boolean = false) : PlLoad
     data class Failed(val error: ApiException) : PlLoad
@@ -19,9 +21,14 @@ sealed interface PlLoad {
  * the same API the website uses. READ ONLY: no sync button, no connect flow (those write; connect Platonus on the
  * website). Like the website's apiRead, an unreachable or failing server shows the copy saved on this phone last time.
  */
-class PlatonusReader(private val api: Api, private val account: AccountRepository, private val store: GradesStore) {
+class PlatonusReader(
+    private val api: Api, private val account: AccountRepository, private val store: GradesStore,
+    /** AppConfig.platonus; null = the config is not known (not cached, not reachable): read as before */
+    private val platonusOn: suspend () -> Boolean? = { true },
+) {
 
     suspend fun data(): PlLoad {
+        if (platonusOn() == false) { store.dropPlCache(); return PlLoad.Off }
         if (!account.signedIn.value) return PlLoad.SignedOut
         return try {
             val raw = api.get("/api/me/platonus/data")

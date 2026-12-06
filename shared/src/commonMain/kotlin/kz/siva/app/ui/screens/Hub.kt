@@ -51,7 +51,7 @@ fun HubScreen(nav: NavController, id: String, vm: CatalogViewModel = koinViewMod
                 Empty(SivaIcons.Search, tr("Бұл бөлімде әзірге ештеңе жоқ. Кейінірек қараңыз.", "В этом разделе пока ничего нет. Загляните позже.", "Nothing here yet. Check back later."))
             }
             items(menu.primary, key = { it.id }) { m ->
-                RowItem(lang.l(m.label), sub = lang.l(m.desc), icon = iconOf(m.icon), tone = 0, onClick = { nav.openModule(m, lang.l(m.label)) }, modifier = Modifier.testTag("hub-row-" + m.id))
+                RowItem(lang.l(m.label), sub = lang.l(Nav.descOf(m, ctx)), icon = iconOf(m.icon), tone = 0, onClick = { nav.openModule(m, lang.l(m.label)) }, modifier = Modifier.testTag("hub-row-" + m.id))
             }
             if (menu.more.isNotEmpty()) {
                 item(key = "more-toggle") {
@@ -59,7 +59,7 @@ fun HubScreen(nav: NavController, id: String, vm: CatalogViewModel = koinViewMod
                         trailing = { SIcon(if (more) SivaIcons.Up else SivaIcons.Down, tint = Siva.c.muted, size = 18.dp) })
                 }
                 if (more) items(menu.more, key = { "m-" + it.id }) { m ->
-                    RowItem(lang.l(m.label), sub = lang.l(m.desc), icon = iconOf(m.icon), tone = 0, onClick = { nav.openModule(m, lang.l(m.label)) }, modifier = Modifier.testTag("hub-row-" + m.id))
+                    RowItem(lang.l(m.label), sub = lang.l(Nav.descOf(m, ctx)), icon = iconOf(m.icon), tone = 0, onClick = { nav.openModule(m, lang.l(m.label)) }, modifier = Modifier.testTag("hub-row-" + m.id))
                 }
             }
             item(key = "search") {

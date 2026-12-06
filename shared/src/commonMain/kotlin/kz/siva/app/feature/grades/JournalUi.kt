@@ -128,6 +128,7 @@ private fun ResultBadge(r: GradeResult) {
 internal fun LazyListScope.journalItems(ui: GradesUi, vm: GradesViewModel, onOpen: (String) -> Unit, onSubject: (PlGradeSubject) -> Unit) {
     when (val pl = ui.pl) {
         PlState.Loading -> item { Loading() }
+        PlState.Off -> {}
         PlState.SignedOut -> item { Empty(SivaIcons.Grades, tx("Platonus бағаларын көру үшін аккаунтқа кіріңіз.", "Войдите в аккаунт, чтобы видеть оценки из Platonus.")) }
         is PlState.Failed -> item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

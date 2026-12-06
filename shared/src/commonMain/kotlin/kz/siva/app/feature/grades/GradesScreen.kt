@@ -58,7 +58,7 @@ fun GradesScreen(onBack: () -> Unit, onOpen: (route: String) -> Unit, platonus: 
     val ownSubject = own?.let { id -> ui.subjects.firstOrNull { it.id == id } }
     if (ownSubject != null) {
         ModalBottomSheet(onDismissRequest = { own = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surface) {
-            SubjectSheet(ownSubject, ui.scores.firstOrNull { it.subject == ownSubject.id }, ui.grading, vm) { own = null }
+            SubjectSheet(ownSubject, ui.scores.firstOrNull { it.subject == ownSubject.id }, ui.grading, vm, showPlatonus = platonus && ui.pl != PlState.Off) { own = null }
         }
     }
     journal?.let { s ->

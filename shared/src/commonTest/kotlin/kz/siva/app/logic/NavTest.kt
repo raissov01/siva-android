@@ -48,6 +48,11 @@ class NavTest {
         assertFalse("ambassador" in menu("opportunities", allOn.copy(signedIn = false)).second)
         assertFalse(Nav.searchModules("ambassador", allOn.copy(signedIn = false)).any { it.id == "ambassador" })
         assertTrue(Nav.searchModules("ambassador", allOn).any { it.id == "ambassador" })
+        // without Platonus on the server no description names it
+        val cert = Nav.moduleById("certificates")!!
+        assertFalse("Platonus" in Nav.descOf(cert, allOn.copy(platonus = false)).ru)
+        assertTrue("Platonus" in Nav.descOf(cert, allOn).ru)
+        assertTrue(Nav.MODULES.none { "Platonus" in Nav.descOf(it, allOn.copy(platonus = false)).kk && !it.platonus })
         assertEquals(emptyList(), menu("profile", allOn.copy(console = false)).third)
         // a switched-off module is in neither list
         val m = Nav.hubMenu("campus-life", allOff)

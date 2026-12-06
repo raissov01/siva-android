@@ -38,6 +38,8 @@ object Nav {
          * (ambassador.tsx CabinetGate), so a tile there would lead nowhere.
          */
         val account: Boolean = false,
+        /** the description when the server offers no Platonus ([NavCtx.platonus] false), for one that names it */
+        val descNoPlatonus: LText? = null,
     )
 
     /** what decides whether a module shows */
@@ -199,6 +201,7 @@ object Nav {
         NavModule("mine", "mine", "history", l("Іс-әрекет тарихы", "История действий", "Activity history"), l("Не істедіңіз", "Что вы делали", "What you did"), PROFILE,
             slot = "sub", inPage = "settings", keys = "history история"),
         NavModule("certificates", "certificates", "file", l("Анықтама мен құжаттар", "Справки и документы", "Certificates and documents"), l("Platonus арқылы анықтама, өтінімдер күйі, құжаттар", "Справка через Platonus, статус заявок, документы", "Certificates via Platonus, request status, documents"), CAMPUS,
+            descNoPlatonus = l("Анықтама, өтінімдер күйі, құжаттар", "Справки, статус заявок, документы", "Certificates, request status, documents"),
             slot = "sub", inPage = "services", keys = "справка анықтама certificate platonus по месту требования pdf document документ құжаттарым мои документы құжаттар мен анықтамалар документы и справки"),
         NavModule("verify", "profile", "badge", l("Студент мәртебесі", "Статус студента", "Student status"), l("Растау және студент картасы", "Подтверждение и студенческая карта", "Verification and student card"), PROFILE,
             slot = "sub", inPage = "edit", flags = listOf("verify"), searchOnly = true, keys = "verify верификация растау карта card студенттік студенческий"),
@@ -232,6 +235,9 @@ object Nav {
         if (x.unless != null && c.features[x.unless] == true) return false
         return true
     }
+
+    /** the description shown for [x]: without Platonus on the server, none that names it */
+    fun descOf(x: NavModule, c: NavCtx): LText = if (!c.platonus) x.descNoPlatonus ?: x.desc else x.desc
 
     /** shown in hubs: on, and not known to be empty */
     fun moduleShown(x: NavModule, c: NavCtx): Boolean {

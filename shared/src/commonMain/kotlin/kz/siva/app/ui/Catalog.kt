@@ -209,7 +209,7 @@ fun LearnScreen(nav: NavController, vm: CatalogViewModel = koinViewModel()) {
             RowItem(tr("ЖИ-ден сұрау", "Спросить ИИ", "Ask the AI"), sub = tr("Тақырыпты түсіндір, емтиханға квиз жаса", "Объяснить тему, сделать квиз к экзамену", "Explain a topic, make an exam quiz"),
                 icon = SivaIcons.Spark, tone = 0, onClick = { nav.openTab("ai") }, modifier = Modifier.testTag("learn-ai"))
         }
-        items(lay.more, key = { it.id }) { m -> RowItem(lang.l(m.label), sub = lang.l(m.desc), icon = iconOf(m.icon), tone = 0, onClick = { open(m) }) }
+        items(lay.more, key = { it.id }) { m -> RowItem(lang.l(m.label), sub = lang.l(Nav.descOf(m, ctx)), icon = iconOf(m.icon), tone = 0, onClick = { open(m) }) }
     }
 }
 
@@ -222,7 +222,7 @@ fun ProfileHubRows(nav: NavController, ctx: Nav.NavCtx) {
     val m = Nav.hubMenu("profile", ctx)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         for (x in m.primary + m.more + m.console) {
-            RowItem(lang.l(x.label), sub = lang.l(x.desc), icon = iconOf(x.icon), tone = 4, onClick = { nav.openModule(x, lang.l(x.label)) },
+            RowItem(lang.l(x.label), sub = lang.l(Nav.descOf(x, ctx)), icon = iconOf(x.icon), tone = 4, onClick = { nav.openModule(x, lang.l(x.label)) },
                 modifier = Modifier.testTag("profile-" + x.id))
         }
     }

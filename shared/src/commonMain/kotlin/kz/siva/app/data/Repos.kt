@@ -49,13 +49,16 @@ class ContentRepository(private val api: Api, private val cache: CacheDao) : Con
     override val error = _error.asStateFlow()
     private val _config = MutableStateFlow(AppConfig())
     val config = _config.asStateFlow()
+    private val _configKnown = MutableStateFlow(false)
+    /** [config] came from the device cache or the server (false: still the empty default) */
+    val configKnown = _configKnown.asStateFlow()
     private val lock = Mutex()
     var fetchedAt = 0L; private set
 
     init {
         scope.launch {
             cache.get(KEY)?.let { b -> runCatching { Content.parse(b.json) }.getOrNull()?.let { if (_content.value.source == "loading") { _content.value = it; fetchedAt = b.at } } }
-            cache.get(KEY_CONFIG)?.let { b -> runCatching { AppConfig.parse(b.json) }.getOrNull()?.let { _config.value = it } }
+            cache.get(KEY_CONFIG)?.let { b -> runCatching { AppConfig.parse(b.json) }.getOrNull()?.let { _config.value = it; _configKnown.value = true } }
         }
     }
 
@@ -72,6 +75,7 @@ class ContentRepository(private val api: Api, private val cache: CacheDao) : Con
                 runCatching {
                     val cfg = api.get("/api/config")
                     _config.value = AppConfig.parse(cfg)
+                    _configKnown.value = true
                     cache.put(CacheBlob(KEY_CONFIG, cfg, fetchedAt))
                 }
             } catch (e: ApiException) {

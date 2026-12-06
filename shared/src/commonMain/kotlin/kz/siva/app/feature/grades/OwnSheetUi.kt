@@ -71,7 +71,7 @@ internal fun LazyListScope.ownItems(ui: GradesUi, vm: GradesViewModel, onOpen: (
             val lang = LocalLang.current
             RowItem(
                 s.name, sub = summaryOf(lang, e, ui.grading), icon = SivaIcons.Grades, tone = if (abs == AbsenceState.Limit) 1 else 0, onClick = { onSubject(s.id) },
-                trailing = { if (e?.pl != null && (e.pl.rk1 != null || e.pl.rk2 != null || e.pl.exam != null)) Tag("Platonus", 4) },
+                trailing = { if (ui.pl != PlState.Off && e?.pl != null && (e.pl.rk1 != null || e.pl.rk2 != null || e.pl.exam != null)) Tag("Platonus", 4) },
             )
         }
     }
@@ -186,7 +186,7 @@ private fun LimitField(value: Int?, enabled: Boolean, onSave: (Int?) -> Unit) {
 
 /** the sheet of one subject */
 @Composable
-internal fun SubjectSheet(s: GradeSubjectRef, e0: GradeEntry?, g: Grading, vm: GradesViewModel, onClose: () -> Unit) {
+internal fun SubjectSheet(s: GradeSubjectRef, e0: GradeEntry?, g: Grading, vm: GradesViewModel, showPlatonus: Boolean = true, onClose: () -> Unit) {
     val lang = LocalLang.current
     val e = e0 ?: emptyEntry(s.id, s.name)
     val ro = e.source == "import"
@@ -221,12 +221,12 @@ internal fun SubjectSheet(s: GradeSubjectRef, e0: GradeEntry?, g: Grading, vm: G
         H3(tx("Баллдар", "Баллы"))
         SCard(modifier = Modifier.fillMaxWidth()) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ScoreField(tx("1-рейтинг (Р1)", "Рейтинг 1 (Р1)"), e.rk1, { v -> set { it.copy(rk1 = v) } }, !ro, e.pl?.rk1, Modifier.weight(1f).testTag("grade-rk1"))
-                ScoreField(tx("2-рейтинг (Р2)", "Рейтинг 2 (Р2)"), e.rk2, { v -> set { it.copy(rk2 = v) } }, !ro, e.pl?.rk2, Modifier.weight(1f).testTag("grade-rk2"))
+                ScoreField(tx("1-рейтинг (Р1)", "Рейтинг 1 (Р1)"), e.rk1, { v -> set { it.copy(rk1 = v) } }, !ro, e.pl?.rk1?.takeIf { showPlatonus }, Modifier.weight(1f).testTag("grade-rk1"))
+                ScoreField(tx("2-рейтинг (Р2)", "Рейтинг 2 (Р2)"), e.rk2, { v -> set { it.copy(rk2 = v) } }, !ro, e.pl?.rk2?.takeIf { showPlatonus }, Modifier.weight(1f).testTag("grade-rk2"))
             }
             Gap(8)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ScoreField(tx("Емтихан", "Экзамен"), e.exam, { v -> set { it.copy(exam = v) } }, !ro, e.pl?.exam, Modifier.weight(1f).testTag("grade-exam"))
+                ScoreField(tx("Емтихан", "Экзамен"), e.exam, { v -> set { it.copy(exam = v) } }, !ro, e.pl?.exam?.takeIf { showPlatonus }, Modifier.weight(1f).testTag("grade-exam"))
                 ScoreField(tx("Қайта тапсыру (FX)", "Пересдача (FX)"), e.retake, { v -> set { it.copy(retake = v) } }, !ro, null, Modifier.weight(1f))
             }
             Gap(4)

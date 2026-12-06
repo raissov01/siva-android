@@ -19,6 +19,8 @@ import kz.siva.app.platform.nowMs
 sealed interface PlState {
     data object Loading : PlState
     data object SignedOut : PlState
+    /** the server offers no Platonus: nothing is read and nothing is labelled «Platonus» */
+    data object Off : PlState
     data class Failed(val error: ApiException) : PlState
     /** [fromCache]: the server could not be reached, this is the copy saved on this phone */
     data class Ready(val data: PlatonusData, val fromCache: Boolean) : PlState
@@ -67,6 +69,7 @@ class GradesViewModel(
             pl.value = PlState.Loading
             when (val r = reader.data()) {
                 PlLoad.SignedOut -> pl.value = PlState.SignedOut
+                PlLoad.Off -> pl.value = PlState.Off
                 is PlLoad.Failed -> pl.value = PlState.Failed(r.error)
                 is PlLoad.Ok -> {
                     pl.value = PlState.Ready(r.data, r.fromCache)
@@ -193,6 +196,7 @@ class SessionCalcViewModel(
             _state.value = CalcState.Loading
             when (val r = reader.data()) {
                 PlLoad.SignedOut -> _state.value = CalcState.SignedOut
+                PlLoad.Off -> _state.value = CalcState.Empty
                 is PlLoad.Failed -> _state.value = CalcState.Failed(r.error)
                 is PlLoad.Ok -> {
                     val book = r.data.data.gradebook?.data

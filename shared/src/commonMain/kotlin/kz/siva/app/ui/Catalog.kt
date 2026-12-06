@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -241,13 +242,17 @@ fun RootHeader(title: String, nav: NavController, unread: Int, initial: String, 
             IconButton(onClick = { nav.navigate(Routes.search()) }, modifier = Modifier.testTag("hdr-search")) {
                 SIcon(SivaIcons.Search, tint = c.text, contentDescription = tr("Іздеу", "Поиск", "Search"))
             }
-            IconButton(onClick = { nav.navigate(Routes.INBOX) }, modifier = Modifier.testTag("hdr-bell")) {
-                Box {
+            // the count sits over the button, not inside it: IconButton clips its content to a circle, which cut the
+            // pill into a drop shape
+            Box {
+                IconButton(onClick = { nav.navigate(Routes.INBOX) }, modifier = Modifier.testTag("hdr-bell")) {
                     SIcon(SivaIcons.Bell, tint = c.text, contentDescription = tr("Хабарламалар", "Уведомления", "Notifications") + if (unread > 0) " ($unread)" else "")
-                    if (unread > 0) {
-                        Box(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp).clip(RoundedCornerShape(999.dp)).background(c.danger).padding(horizontal = 4.dp).testTag("hdr-unread")) {
-                            Text(if (unread > 9) "9+" else unread.toString(), color = c.onPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        }
+                }
+                if (unread > 0) {
+                    Box(Modifier.align(Alignment.TopEnd).offset(x = (-4).dp, y = 6.dp).defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                        .clip(RoundedCornerShape(999.dp)).background(c.danger).padding(horizontal = 4.dp).testTag("hdr-unread"),
+                        contentAlignment = Alignment.Center) {
+                        Text(if (unread > 9) "9+" else unread.toString(), color = c.onPrimary, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

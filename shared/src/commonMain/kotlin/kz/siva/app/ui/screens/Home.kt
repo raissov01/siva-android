@@ -298,7 +298,7 @@ fun ItemRow(it: ListItem, onClick: () -> Unit, saved: Boolean = false) {
         else it.deadline?.takeIf { d -> d.isNotBlank() }?.let { d ->
             runCatching { LocalDate.parse(d.take(10)) }.getOrNull()?.let { dd ->
                 val left = AlmatyDate.daysBetween(today, dd)
-                add(if (left <= 7) lang.t("$left күн қалды", "осталось $left дн.", "$left days left") else lang.t("мерзімі ", "до ", "until ") + AlmatyDate.fDate(dd, lang, today))
+                add(if (left <= 7) kz.siva.app.logic.Sections.daysLeftText(left.toLong(), lang) else lang.t("мерзімі ", "до ", "until ") + AlmatyDate.fDate(dd, lang, today))
             }
         }
     }.joinToString(" · ")

@@ -1,6 +1,6 @@
 package kz.siva.app.ui.screens
 
-import kz.siva.app.platform.LocalPlatform
+import kz.siva.app.ui.open
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -144,13 +144,17 @@ fun routeOfLink(link: String): String? {
     return null
 }
 
+/** where a notification's site path opens: its native screen ([routeOfLink], then [Opener.targetOfPath]), else the
+    site page inside the app (never the system browser, which has no session) */
+fun inboxTarget(link: String): kz.siva.app.ui.OpenTarget =
+    routeOfLink(link)?.let { kz.siva.app.ui.OpenTarget.Native(it) } ?: kz.siva.app.ui.Opener.targetOfPath(link) ?: kz.siva.app.ui.OpenTarget.Web(link)
+
 @Composable
 fun InboxScreen(nav: NavController, vm: InboxViewModel = koinViewModel()) {
     val signedIn by vm.signedIn.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
     val lang = LocalLang.current
     val c = Siva.c
-    val platform = LocalPlatform.current
     LaunchedEffect(signedIn) { if (signedIn) vm.load() }
     Column(Modifier.fillMaxSize()) {
         TopBar(tr("Хабарлар", "Уведомления", "Inbox"), onBack = { nav.popBackStack() }) {
@@ -184,7 +188,7 @@ fun InboxScreen(nav: NavController, vm: InboxViewModel = koinViewModel()) {
                     val cat = inboxCategory(it2.category, lang)
                     SCard(onClick = {
                         vm.open(it2)
-                        it2.link?.let { l -> routeOfLink(l)?.let { r -> nav.navigate(r) } ?: if (l.startsWith("/")) platform.openUrl(vm.settings.baseUrl + l) else Unit }
+                        it2.link?.takeIf { l -> l.startsWith("/") }?.let { l -> nav.open(inboxTarget(l)) }
                     }, fill = if (it2.read) c.surface else c.surface2) {
                         Row(verticalAlignment = Alignment.Top) {
                             IconTile(kz.siva.app.ui.components.iconOf(cat.icon), cat.tone, 36.dp)

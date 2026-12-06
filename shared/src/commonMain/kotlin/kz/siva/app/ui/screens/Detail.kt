@@ -306,7 +306,7 @@ fun DetailScreen(nav: NavController, ref: String, vm: DetailViewModel = koinView
                 if (dl != null) {
                     val left = AlmatyDate.daysBetween(today, LocalDate.parse(dl))
                     InfoLine(SivaIcons.Clock, tr("Өтінім мерзімі: ", "Приём заявок до: ", "Deadline: ") + AlmatyDate.fDate(LocalDate.parse(dl), lang, today) +
-                        if (left in 0..30) " · " + lang.t("$left күн қалды", "осталось $left дн.", "$left days left") else "")
+                        if (left in 0..30) " · " + kz.siva.app.logic.Sections.daysLeftText(left.toLong(), lang) else "")
                 } else if (m.date == null && m.kind != "course") InfoLine(SivaIcons.Clock, tr("Мерзімі шектелмеген", "Без срока", "No deadline"))
                 for (x in m.contact) InfoLine(if (x.contains('@')) SivaIcons.Mail else SivaIcons.Chat, x)
                 if (m.kind == "course") InfoLine(SivaIcons.Globe, lang.l(m.org))

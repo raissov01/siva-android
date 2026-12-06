@@ -129,7 +129,8 @@ fun ClubsScreen(nav: NavController, vm: ClubsViewModel = koinViewModel()) {
             item { Chip(tr("Барлығы", "Все", "All"), dir.isEmpty(), { dir = "" }) }
             items(dirs, key = { it.first }) { d -> Chip(lang.l(d.second), dir == d.first, { dir = d.first }) }
         }
-        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // the chip row brings its own 16dp; without it (one direction or none) the list needs its own top gap
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (dirs.size > 1) 0.dp else 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ui.error?.let { e -> item { Notice(e.message, danger = !e.offline) } }
             if (ui.loading) item { Loading() }
             else if (ui.clubs.isEmpty()) item { Empty(SivaIcons.Users, tr("Әзірге клуб жоқ.", "Клубов пока нет.", "No clubs yet.")) }

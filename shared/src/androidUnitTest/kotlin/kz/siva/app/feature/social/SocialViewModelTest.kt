@@ -135,10 +135,13 @@ class SocialViewModelTest {
     @Test fun likeTakesTheServerCounts() {
         onAnon()
         r["POST /api/social/posts/0b5c3a52-1f7e-4b8e-9c1a-2d3e4f5a6b7c/like"] = 200 to """{"counts":{"up":7,"down":1,"likes":42,"comments":3},"my":{"vote":1,"liked":true,"saved":true,"is_author":false}}"""
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        r.holds["POST /api/social/posts/0b5c3a52-1f7e-4b8e-9c1a-2d3e4f5a6b7c/like"] = gate
         val vm = feedVm(repo())
         sfAwait { vm.ui.value.list?.posts?.isNotEmpty() == true }
         vm.react(vm.ui.value.list!!.posts[0], ReactAction.Like(true))
         assertEquals(10, vm.ui.value.list!!.posts[0].counts.likes)
+        gate.complete(Unit)
         sfAwait { vm.ui.value.list!!.posts[0].counts.likes == 42 }
         assertTrue(vm.ui.value.list!!.posts[0].my.liked)
     }

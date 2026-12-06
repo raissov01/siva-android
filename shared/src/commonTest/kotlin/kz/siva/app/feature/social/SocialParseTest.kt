@@ -7,6 +7,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -29,10 +30,13 @@ import kz.siva.app.net.FakeTokens
 /** a fake server: "METHOD /path?query" -> (status, body); unknown routes answer 404 like the preview does */
 class Router(private val routes: MutableMap<String, Pair<Int, String>> = mutableMapOf()) {
     val requests = mutableListOf<HttpRequestData>()
+    /** a route held until its gate is completed (to see the optimistic state before the answer) */
+    val holds = mutableMapOf<String, CompletableDeferred<Unit>>()
     operator fun set(route: String, answer: Pair<Int, String>) { routes[route] = answer }
     val engine = MockEngine { req ->
         requests += req
         val path = req.url.encodedPath + (req.url.encodedQuery.takeIf { it.isNotEmpty() }?.let { "?$it" } ?: "")
+        holds["${req.method.value} ${req.url.encodedPath}"]?.await()
         val (status, body) = routes["${req.method.value} $path"] ?: routes["${req.method.value} ${req.url.encodedPath}"] ?: (404 to NOT_FOUND_REAL)
         if (status == 0) throw RuntimeException("no network")
         respond(body, HttpStatusCode.fromValue(status), headersOf(HttpHeaders.ContentType, "application/json"))

@@ -36,8 +36,10 @@ import kz.siva.app.feature.campus.ReportDialog
 import kz.siva.app.feature.campus.SignInCard
 import kz.siva.app.feature.campus.TextRules
 import kz.siva.app.feature.campus.agoDays
+import kz.siva.app.feature.campus.reportText
 import kz.siva.app.feature.campus.daysSince
-import kz.siva.app.feature.campus.hasAccount
+import kz.siva.app.feature.campus.Acct
+import kz.siva.app.feature.campus.acct
 import kz.siva.app.ui.components.BtnKind
 import kz.siva.app.ui.components.Chip
 import kz.siva.app.ui.components.Empty
@@ -145,12 +147,13 @@ private fun QaAskScreen(subject: String, onBack: () -> Unit, onOpen: (String) ->
     val f by vm.form.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val err by vm.error.collectAsStateWithLifecycle()
+    val acct = vm.session.acct()
     LaunchedEffect(subject) { vm.init(subject) }
     Column(Modifier.fillMaxSize()) {
         TopBar(tr("Сұрақ қою", "Задать вопрос", "Ask a question"), onBack = onBack)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (me == null) item { Loading() }
-            else if (!me.hasAccount()) item {
+            if (acct == Acct.Loading) item { Loading() }
+            else if (acct != Acct.Ready) item {
                 SignInCard(tr("Сұрақ қою үшін кіріңіз. Курстастарыңыздан аноним түрде де сұрай аласыз.",
                     "Чтобы задать вопрос, войдите. Можно спросить однокурсников и анонимно.",
                     "Sign in to ask. You can also ask your classmates anonymously."), onSignIn)
@@ -216,11 +219,14 @@ private fun QaThreadScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Uni
     var anon by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf<Pair<String, Long>?>(null) }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    val acct = vm.session.acct()
+    val delQuestion = tr("Сұрақты өшіру керек пе?", "Удалить вопрос?", "Delete the question?")
+    val delAnswer = tr("Жауапты өшіру керек пе?", "Удалить ответ?", "Delete the answer?")
     LaunchedEffect(id) { vm.open(id) }
     val detail = st.data
     LaunchedEffect(deleted) { if (deleted) onOpen(CampusRoutes.qa(if (detail != null) "s:" + detail.question.subject else "")) }
     // a vote or any write asks a signed-out student to sign in first, as the site's useNeedAccount does
-    fun need(): Boolean { if (me.hasAccount()) return true; onSignIn(); return false }
+    fun need(): Boolean { if (acct == Acct.Ready) return true; onSignIn(); return false }
     Column(Modifier.fillMaxSize()) {
         TopBar(tr("Сұрақ", "Вопрос", "Question"), onBack = onBack)
         if (detail == null) {
@@ -243,7 +249,7 @@ private fun QaThreadScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Uni
                         ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Siva.c.muted, modifier = Modifier.padding(top = 8.dp))
                         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SButton("${q.score}", { if (need()) vm.vote("question", q.id, q.voted) }, kind = if (q.voted) BtnKind.Secondary else BtnKind.Ghost, icon = SivaIcons.Check, enabled = !q.mine)
-                            if (q.mine) SButton(tr("Өшіру", "Удалить", "Delete"), { confirm = tr("Сұрақты өшіру керек пе?", "Удалить вопрос?", "Delete the question?") to { vm.deleteQuestion() } }, kind = BtnKind.Ghost)
+                            if (q.mine) SButton(tr("Өшіру", "Удалить", "Delete"), { confirm = delQuestion to { vm.deleteQuestion() } }, kind = BtnKind.Ghost)
                         }
                         if (!q.mine) LinkButton(tr("Шағымдану", "Пожаловаться", "Report"), { if (need()) report = "qa_question" to q.id }, color = Siva.c.muted)
                     }
@@ -268,13 +274,13 @@ private fun QaThreadScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Uni
                                 if (a.accepted) SButton(tr("Белгіні алу", "Снять отметку", "Remove mark"), { vm.accept(null) }, kind = BtnKind.Ghost)
                                 else SButton(tr("Шешім деп белгілеу", "Отметить решением", "Mark as solution"), { vm.accept(a.id) }, kind = BtnKind.Secondary)
                             }
-                            if (a.mine) SButton(tr("Өшіру", "Удалить", "Delete"), { confirm = tr("Жауапты өшіру керек пе?", "Удалить ответ?", "Delete the answer?") to { vm.deleteAnswer(a.id) } }, kind = BtnKind.Ghost)
+                            if (a.mine) SButton(tr("Өшіру", "Удалить", "Delete"), { confirm = delAnswer to { vm.deleteAnswer(a.id) } }, kind = BtnKind.Ghost)
                         }
                         if (!a.mine) LinkButton(tr("Шағымдану", "Пожаловаться", "Report"), { if (need()) report = "qa_answer" to a.id }, color = Siva.c.muted)
                     }
                 }
                 if (!q.locked && q.status == "active") item {
-                    if (!me.hasAccount()) SignInCard(tr("Жауап беру үшін кіріңіз.", "Чтобы ответить, войдите.", "Sign in to answer."), onSignIn)
+                    if (acct != Acct.Ready) SignInCard(tr("Жауап беру үшін кіріңіз.", "Чтобы ответить, войдите.", "Sign in to answer."), onSignIn)
                     else SCard(Modifier.fillMaxWidth()) {
                         val n = TextRules.len(body)
                         val contact = TextRules.hasPhoneOrHandle(body)
@@ -289,6 +295,6 @@ private fun QaThreadScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Uni
             }
         }
     }
-    report?.let { (kind, rid) -> ReportDialog(onDismiss = { report = null }) { reason -> reports.send(kind, rid.toString(), reason) } }
+    report?.let { (kind, rid) -> ReportDialog(onDismiss = { report = null }) { r, t -> reports.send(kind, rid.toString(), reportText(r, t, lang)); null } }
     confirm?.let { (text, run) -> ConfirmDialog(text, { run() }, { confirm = null }) }
 }

@@ -16,6 +16,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -62,12 +63,29 @@ object CampusRoutes {
 
 /** What the screens need to know about the signed-in student; the app implements it over its AccountRepository. */
 interface CampusSession {
-    /** null = not loaded yet; MeResp(user = null) = signed out */
+    /** null = not loaded (or signed out: the app loads /api/me only when it holds a session); MeResp(user = null) = signed out */
     val me: StateFlow<MeResp?>
+    /** a session token is held */
+    val signedIn: StateFlow<Boolean>
 }
 
-/** the web's hasAccount: a user who has also given consent */
-fun MeResp?.hasAccount(): Boolean = this?.user != null && !needsConsent
+/** where the student stands: [Ready] is the web's hasAccount (a user who has also given consent) */
+enum class Acct { Loading, SignedOut, NeedsConsent, Ready }
+
+fun acctOf(me: MeResp?, signedIn: Boolean): Acct = when {
+    !signedIn -> Acct.SignedOut
+    me == null -> Acct.Loading
+    me.user == null -> Acct.SignedOut
+    me.needsConsent -> Acct.NeedsConsent
+    else -> Acct.Ready
+}
+
+@Composable
+fun CampusSession.acct(): Acct {
+    val m by me.collectAsStateWithLifecycle()
+    val s by signedIn.collectAsStateWithLifecycle()
+    return acctOf(m, s)
+}
 
 /** a request in flight, its result or its failure; the server's text is kept verbatim in [error] */
 data class Loadable<T>(val data: T? = null, val error: ApiException? = null, val loading: Boolean = true)
@@ -152,41 +170,45 @@ val CommonReportReasons = listOf(
     ReportReason("rude", "Дөрекілік", "Оскорбления", "Abuse"),
 )
 
-/** the site's ReportSheet; [send] gets the final reason text (at most 300 chars, as the site cuts it) */
+/** the shared report's text, as the site composes it: the reason in kk/ru, then the student's words, at most 300 chars */
+fun reportText(r: ReportReason, text: String, lang: Lang): String =
+    listOf(if (lang == Lang.KK) r.kk else r.ru, text.trim()).filter { it.isNotBlank() }.joinToString(": ").take(300)
+
+/** the site's ReportSheet. [send] throws ApiException on failure (shown verbatim) and may return its own thank-you text. */
 @Composable
-fun ReportDialog(onDismiss: () -> Unit, reasons: List<ReportReason> = CommonReportReasons, send: suspend (reason: String) -> Unit) {
+fun ReportDialog(onDismiss: () -> Unit, reasons: List<ReportReason> = CommonReportReasons, maxText: Int = 200, send: suspend (reason: ReportReason, text: String) -> String?) {
     var reason by remember { mutableStateOf<ReportReason?>(null) }
     var text by remember { mutableStateOf("") }
     var err by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var sent by remember { mutableStateOf(false) }
+    var sent by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val thanks = tr("Шағым жіберілді. Рақмет!", "Жалоба отправлена. Спасибо!", "Report sent. Thank you!")
     val lang = kz.siva.app.core.LocalLang.current
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Siva.c.surface,
         title = { Text(tr("Шағымдану", "Пожаловаться", "Report")) },
         text = {
-            if (sent) Text(tr("Шағым жіберілді. Рақмет!", "Жалоба отправлена. Спасибо!", "Report sent. Thank you!"))
+            if (sent != null) Text(sent!!)
             else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 reasons.forEach { r -> Chip(lang.t(r.kk, r.ru, r.en), reason == r, { reason = r }, Modifier.fillMaxWidth()) }
-                SField(text, { if (it.length <= 200) text = it }, tr("Толығырақ (міндетті емес)", "Подробнее (необязательно)", "Details (optional)"))
+                SField(text, { if (it.length <= maxText) text = it }, tr("Толығырақ (міндетті емес)", "Подробнее (необязательно)", "Details (optional)"))
                 ErrorText(err)
             }
         },
         confirmButton = {
-            if (sent) SButton(tr("Жабу", "Закрыть", "Close"), onDismiss)
+            if (sent != null) SButton(tr("Жабу", "Закрыть", "Close"), onDismiss)
             else SButton(tr("Жіберу", "Отправить", "Send"), {
                 val r = reason ?: return@SButton
                 busy = true; err = null
                 scope.launch {
-                    val full = listOf(if (lang == Lang.KK) r.kk else r.ru, text.trim()).filter { it.isNotBlank() }.joinToString(": ").take(300)
-                    try { send(full); sent = true } catch (e: ApiException) { err = e.message } catch (e: CancellationException) { throw e }
+                    try { sent = send(r, text) ?: thanks } catch (e: ApiException) { err = e.message } catch (e: CancellationException) { throw e }
                     busy = false
                 }
             }, enabled = reason != null, loading = busy)
         },
-        dismissButton = { if (!sent) SButton(tr("Бас тарту", "Отмена", "Cancel"), onDismiss, kind = BtnKind.Ghost) },
+        dismissButton = { if (sent == null) SButton(tr("Бас тарту", "Отмена", "Cancel"), onDismiss, kind = BtnKind.Ghost) },
     )
 }
 

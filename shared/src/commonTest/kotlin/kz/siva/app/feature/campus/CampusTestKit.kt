@@ -9,8 +9,9 @@ import kz.siva.app.net.MeResp
 import kz.siva.app.net.Script
 import kz.siva.app.net.User
 
-class FakeSession(me: MeResp?) : CampusSession {
+class FakeSession(me: MeResp?, signedIn: Boolean = me?.user != null) : CampusSession {
     override val me: StateFlow<MeResp?> = MutableStateFlow(me)
+    override val signedIn: StateFlow<Boolean> = MutableStateFlow(signedIn)
 }
 
 val signedOut = FakeSession(MeResp(user = null))

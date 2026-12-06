@@ -119,8 +119,8 @@ class QaApi(private val api: Api) {
 
 data class QaFilters(val subject: String = "", val facultyAll: Boolean = false, val openOnly: Boolean = false, val query: String = "")
 
-class QaListViewModel(private val qa: QaApi, session: CampusSession) : ViewModel() {
-    val me: StateFlow<MeResp?> = session.me
+class QaListViewModel(private val qa: QaApi, val session: CampusSession) : ViewModel() {
+    val me: StateFlow<MeResp?> get() = session.me
     private val _state = MutableStateFlow(Loadable<List<QaQuestion>>())
     val state = _state.asStateFlow()
     private val _filters = MutableStateFlow(QaFilters())
@@ -171,8 +171,8 @@ fun QaAskForm.problem(): String = when {
 
 fun QaAskForm.canSend(): Boolean = problem().isEmpty() && honesty && TextRules.len(title) >= 8 && TextRules.len(subject) >= 2
 
-class QaAskViewModel(private val qa: QaApi, session: CampusSession) : ViewModel() {
-    val me: StateFlow<MeResp?> = session.me
+class QaAskViewModel(private val qa: QaApi, val session: CampusSession) : ViewModel() {
+    val me: StateFlow<MeResp?> get() = session.me
     private val _form = MutableStateFlow(QaAskForm())
     val form = _form.asStateFlow()
     private val _busy = MutableStateFlow(false)
@@ -198,8 +198,8 @@ class QaAskViewModel(private val qa: QaApi, session: CampusSession) : ViewModel(
     }
 }
 
-class QaThreadViewModel(private val qa: QaApi, session: CampusSession) : ViewModel() {
-    val me: StateFlow<MeResp?> = session.me
+class QaThreadViewModel(private val qa: QaApi, val session: CampusSession) : ViewModel() {
+    val me: StateFlow<MeResp?> get() = session.me
     private val _state = MutableStateFlow(Loadable<QaDetail>())
     val state = _state.asStateFlow()
     private val _message = MutableStateFlow<String?>(null)

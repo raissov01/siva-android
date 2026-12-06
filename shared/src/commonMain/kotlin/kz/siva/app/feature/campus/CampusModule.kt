@@ -6,6 +6,11 @@ import kz.siva.app.feature.campus.qa.QaApi
 import kz.siva.app.feature.campus.qa.QaAskViewModel
 import kz.siva.app.feature.campus.qa.QaListViewModel
 import kz.siva.app.feature.campus.qa.QaThreadViewModel
+import kz.siva.app.feature.campus.market.MarketApi
+import kz.siva.app.feature.campus.market.MarketGridViewModel
+import kz.siva.app.feature.campus.market.MarketItemViewModel
+import kz.siva.app.feature.campus.market.MarketMineViewModel
+import kz.siva.app.feature.campus.market.MarketPublishViewModel
 import kz.siva.app.net.MeResp
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
@@ -13,6 +18,7 @@ import org.koin.dsl.module
 /** the app's own session, read through its AccountRepository */
 class AccountSession(private val accounts: AccountRepository) : CampusSession {
     override val me: StateFlow<MeResp?> get() = accounts.me
+    override val signedIn: StateFlow<Boolean> get() = accounts.signedIn
 }
 
 /** Koin graph of the campus-life services; add it next to appModule: `modules(platform, appModule, campusFeatureModule)`. */
@@ -24,4 +30,10 @@ val campusFeatureModule = module {
     viewModelOf(::QaListViewModel)
     viewModelOf(::QaAskViewModel)
     viewModelOf(::QaThreadViewModel)
+
+    single { MarketApi(get()) }
+    viewModelOf(::MarketGridViewModel)
+    viewModelOf(::MarketItemViewModel)
+    viewModelOf(::MarketPublishViewModel)
+    viewModelOf(::MarketMineViewModel)
 }

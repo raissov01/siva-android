@@ -151,6 +151,9 @@ object Routes {
     const val CALENDAR = "calendar"
     const val INBOX = "inbox"
     const val PROFILE = "profile"
+    /** the profile screen; f = a field to open for editing at once ("university": the campus and market locks lead here) */
+    const val PROFILE_FIELD = "profile?f={f}"
+    fun profileField(f: String) = "profile?f=" + urlEncode(f)
     const val DETAIL = "detail/{ref}"
     const val TIMETABLE = "timetable"
     /** the university's official timetable (flag katu_timetable); the site shows it as a card on /timetable */
@@ -297,7 +300,7 @@ fun AppRoot(startRoute: String? = null, vm: RootViewModel = koinViewModel()) {
                         composable(Routes.HUB) { e -> kz.siva.app.ui.screens.HubScreen(nav, e.argString("id").orEmpty()) }
                         composable(Routes.CALENDAR) { CalendarScreen(nav) }
                         composable(Routes.INBOX) { InboxScreen(nav) }
-                        composable(Routes.PROFILE) { ProfileScreen(nav) }
+                        composable(Routes.PROFILE_FIELD, arguments = listOf(navArgument("f") { type = NavType.StringType; defaultValue = "" })) { e -> ProfileScreen(nav, field = e.argString("f").orEmpty()) }
                         composable(Routes.DETAIL) { e -> DetailScreen(nav, e.argString("ref").orEmpty()) }
                         composable(Routes.TIMETABLE) {
                             TimetableScreen(nav, officialOn = features["katu_timetable"] == true, groupOn = features["groups"] == true && signedIn)

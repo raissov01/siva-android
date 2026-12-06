@@ -52,6 +52,9 @@ object CampusRoutes {
     const val MENTORS = "campus/mentors?p={p}"
     const val SURVEYS = "campus/surveys?p={p}"
     const val CAMPUS = "campus/news?p={p}"
+    /** the native profile with its university field open (ui.Routes.profileField("university")): the «set your
+        university in the profile» locks of the market and the university feed lead there */
+    const val PROFILE_UNIVERSITY = "profile?f=university"
 
     private fun with(base: String, prm: String) = "$base?p=" + urlEncode(prm)
     fun qa(prm: String = "") = with("campus/qa", prm)

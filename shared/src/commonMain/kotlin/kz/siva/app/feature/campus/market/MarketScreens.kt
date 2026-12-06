@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kz.siva.app.core.LocalLang
@@ -285,7 +286,7 @@ private fun BlockedCard(code: String, me: MarketMe, onOpen: (String) -> Unit, on
     val until = me.banUntil?.let { ymd(it) }
     val msg = when (code) {
         "consent_required" -> tr("Аккаунтты қолдану үшін келісім керек.", "Чтобы пользоваться аккаунтом, нужно согласие.", "You need to give consent to use the account.")
-        "no_account" -> tr("Профильде университет көрсетілмеген. Баптаулар → «Аккаунтпен синхрондау» басыңыз.", "В профиле не указан университет. Нажмите Настройки → «Синхронизировать с аккаунтом».", "No university in the profile. Open Settings and sync with your account.")
+        "no_account" -> tr("Жариялау үшін профильде университетіңізді көрсетіңіз.", "Чтобы публиковать, укажите университет в профиле.", "To publish, set your university in the profile.")
         "no_username" -> tr("Сатып алушы сізге жаза алуы үшін Telegram-да username орнатыңыз. Сосын шығып, қайта кіріңіз — username жаңарады.", "Чтобы вам могли написать, установите username в Telegram. Затем выйдите и войдите снова — username обновится.", "Set a username in Telegram so people can message you, then sign out and in again.")
         "minor" -> tr("Зат жариялау 18 жастан бастап. Заттарды қарап, жариялаушыға жаза аласыз.", "Публиковать вещи можно с 18 лет. Смотреть вещи и писать авторам — можно.", "Publishing is for 18 and over. You can still browse and message the givers.")
         "banned" -> tr("Жариялау уақытша тоқтатылған${if (until != null) ": $until дейін" else ""}.", "Публикация временно приостановлена${if (until != null) ": до $until" else ""}.", "Publishing is paused${if (until != null) " until $until" else ""}.")
@@ -294,7 +295,7 @@ private fun BlockedCard(code: String, me: MarketMe, onOpen: (String) -> Unit, on
     }
     SCard(Modifier.fillMaxWidth()) {
         Text(msg, style = MaterialTheme.typography.bodyMedium, color = Siva.c.text)
-        if (code == "no_account" || code == "no_username") SButton(tr("Баптауларға өту", "Открыть настройки", "Open settings"), { onOpenWeb(WebRoutes.pathOf("settings")) }, Modifier.padding(top = 10.dp), kind = BtnKind.Secondary)
+        if (code == "no_account") SButton(tr("Университетті көрсету", "Указать университет", "Set the university"), { onOpen(CampusRoutes.PROFILE_UNIVERSITY) }, Modifier.padding(top = 10.dp).testTag("market-set-university"), kind = BtnKind.Secondary)
     }
 }
 

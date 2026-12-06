@@ -57,6 +57,10 @@ import kz.siva.app.feature.grades.GradesStore
 import kz.siva.app.feature.quiz.LiveIdentityStore
 import kz.siva.app.feature.timetable.TimetableRepository
 import kz.siva.app.logic.StaticData
+import kz.siva.app.logic.Universities
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import kz.siva.app.net.ApiException
 import kz.siva.app.feature.social.SocialRepository
 import kz.siva.app.ui.Routes
@@ -100,13 +104,15 @@ class AccountViewModel(
     private fun clearFeatureData() { officialTt.clear(); grades.clearAll(); liveIds.clear(); social.clear() }
     fun refresh() = viewModelScope.launch { if (account.signedIn.value) runCatching { account.refreshMe() } }
 
-    /** spec + course live on the device (like the web profile); faculty/course also go to the account when signed in */
-    fun saveProfile(name: String, spec: String, course: Int, city: String = settings.value.city) {
+    /**
+     * spec + course live on the device (like the web profile); faculty/course also go to the account when signed in.
+     * [university]: the account's university (users.university, PATCH /api/me, the site's «Аккаунтпен синхрондау»);
+     * null = not changed. It exists only in the account, so it is sent only when signed in with consent.
+     */
+    fun saveProfile(name: String, spec: String, course: Int, city: String = settings.value.city, university: String? = null) {
         settings.update { it.copy(name = name.trim().take(80), spec = spec, course = course, city = city) }
         if (account.signedIn.value && me.value?.needsConsent == false) act {
-            val facultyName = StaticData.SPECS.firstOrNull { it.first == spec }?.second?.kk
-            val cityName = StaticData.city(city)?.takeIf { city != "other" && city != "remote" }?.kk
-            account.patch(mapOf("name" to name.trim().ifEmpty { null }, "course" to (course.takeIf { it in 1..6 }), "faculty" to facultyName, "city" to cityName))
+            account.patch(profilePatch(name, spec, course, city, university))
         }
     }
 
@@ -121,6 +127,18 @@ class AccountViewModel(
             try { block() } catch (e: ApiException) { error.value = e.message } finally { busy.value = false }
         }
     }
+}
+
+/**
+ * The PATCH /api/me body of a profile save (the site's syncProfile: name, faculty, course, city, university). A
+ * university outside the site's list is still accepted when it is the one the account already has (older free text).
+ */
+internal fun profilePatch(name: String, spec: String, course: Int, city: String, university: String?): Map<String, Any?> = buildMap {
+    put("name", name.trim().take(80).ifEmpty { null })
+    put("course", course.takeIf { it in 1..6 })
+    put("faculty", StaticData.SPECS.firstOrNull { it.first == spec }?.second?.kk)
+    put("city", StaticData.city(city)?.takeIf { city != "other" && city != "remote" }?.kk)
+    university?.trim()?.takeIf { it.isNotEmpty() }?.let { put("university", it.take(120)) }
 }
 
 @Composable
@@ -177,7 +195,7 @@ private fun Radio(label: String, on: Boolean, pick: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ProfileScreen(nav: NavController, vm: AccountViewModel = koinViewModel(), cat: kz.siva.app.ui.CatalogViewModel = koinViewModel()) {
+fun ProfileScreen(nav: NavController, field: String = "", vm: AccountViewModel = koinViewModel(), cat: kz.siva.app.ui.CatalogViewModel = koinViewModel()) {
     val navCtx by cat.ctx.collectAsStateWithLifecycle()
     val c = Siva.c
     val me by vm.me.collectAsStateWithLifecycle()
@@ -185,12 +203,16 @@ fun ProfileScreen(nav: NavController, vm: AccountViewModel = koinViewModel(), ca
     val s by vm.settings.state.collectAsStateWithLifecycle()
     val saved by vm.saved.collectAsStateWithLifecycle(emptyList())
     val err by vm.error.collectAsStateWithLifecycle()
-    var editing by remember { mutableStateOf(false) }
+    // f=university (the campus and market locks): straight into editing, with the university list open
+    var editing by remember { mutableStateOf(field == "university") }
+    var picking by remember { mutableStateOf(field == "university") }
     var name by remember(s.name) { mutableStateOf(s.name) }
     var spec by remember(s.spec) { mutableStateOf(s.spec) }
     var course by remember(s.course) { mutableStateOf(s.course) }
     var city by remember(s.city) { mutableStateOf(s.city) }
     val user = me?.user
+    val accountReady = signedIn && me?.needsConsent == false
+    var university by remember(user?.university) { mutableStateOf(user?.university.orEmpty()) }
     Column(Modifier.fillMaxSize()) {
     TopBar(tr("Профиль", "Профиль", "Profile"), onBack = { nav.popBackStack() })
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -203,6 +225,7 @@ fun ProfileScreen(nav: NavController, vm: AccountViewModel = koinViewModel(), ca
                         Text(user?.name?.takeIf { it.isNotBlank() } ?: s.name.ifBlank { tr("Студент", "Студент", "Student") }, style = MaterialTheme.typography.titleLarge, color = c.text)
                         val line = listOfNotNull(StaticData.SPECS.firstOrNull { it.first == s.spec }?.let { lt(it.second) }, s.course.takeIf { it > 0 }?.let { tr("$it-курс", "$it курс", "year $it") }, StaticData.city(s.city)?.let { lt(it) }).joinToString(", ")
                         if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodySmall, color = c.muted)
+                        user?.university?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.testTag("profile-university")) }
                         Text(if (signedIn) user?.email ?: user?.username?.let { "@$it" } ?: tr("Аккаунтқа кірдіңіз", "Вы вошли", "Signed in") else tr("Аккаунтсыз: деректер осы құрылғыда", "Без аккаунта: данные на этом устройстве", "No account: data stays on this device"),
                             style = MaterialTheme.typography.bodySmall, color = c.muted)
                     }
@@ -222,8 +245,23 @@ fun ProfileScreen(nav: NavController, vm: AccountViewModel = koinViewModel(), ca
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         for ((id, n) in StaticData.CITIES) if (id != "remote") Chip(lt(n), city == id, { city = if (city == id) "" else id }, modifier = Modifier.testTag("city-$id"))
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Text(tr("Университет", "Университет", "University"), style = MaterialTheme.typography.titleSmall, color = c.muted)
+                    if (accountReady) {
+                        PickerField(university.ifBlank { tr("Университетті таңдаңыз", "Выберите университет", "Choose your university") }, university.isBlank(),
+                            { picking = true }, Modifier.fillMaxWidth().padding(top = 4.dp).testTag("profile-university-field"))
+                        Text(tr("Аккаунтқа жазылады: «Тегін заттар», университет жаңалықтары мен басқа қызметтер осыған қарайды.",
+                            "Сохраняется в аккаунте: по нему работают «Отдам даром», новости университета и другие сервисы.",
+                            "Saved to your account: free stuff, university news and other services go by it."),
+                            style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 4.dp))
+                    } else Text(if (signedIn) tr("Университет аккаунтта сақталады: алдымен деректер туралы келісім беріңіз.", "Университет хранится в аккаунте: сначала дайте согласие на обработку данных.", "The university is kept in your account: give consent first.")
+                        else tr("Университет аккаунтта сақталады: көрсету үшін кіріңіз.", "Университет хранится в аккаунте: чтобы указать его, войдите.", "The university is kept in your account: sign in to set it."),
+                        style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.padding(top = 4.dp).testTag("profile-university-note"))
                     Spacer(Modifier.height(10.dp))
-                    SButton(tr("Сақтау", "Сохранить", "Save"), { vm.saveProfile(name, spec, course, city); editing = false }, Modifier.fillMaxWidth().testTag("profile-save"))
+                    SButton(tr("Сақтау", "Сохранить", "Save"), {
+                        vm.saveProfile(name, spec, course, city, university.takeIf { accountReady && it != user?.university.orEmpty() })
+                        editing = false
+                    }, Modifier.fillMaxWidth().testTag("profile-save"))
                 }
             }
         }
@@ -238,6 +276,59 @@ fun ProfileScreen(nav: NavController, vm: AccountViewModel = koinViewModel(), ca
         // the «Профиль» category of the catalog (the site's «Мен» page): saved, inbox, settings open natively, the rest on the site
         item { kz.siva.app.ui.ProfileHubRows(nav, navCtx) }
     }    }
+    if (picking && editing && accountReady) UniversityPicker(university, onPick = { university = it; picking = false }, onDismiss = { picking = false })
+}
+
+/** a read-only field that opens a picker (the site's <select>) */
+@Composable
+private fun PickerField(text: String, empty: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Siva.c
+    Row(modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(kz.siva.app.ui.theme.Radii.sm))
+        .border(1.dp, c.lineStrong, androidx.compose.foundation.shape.RoundedCornerShape(kz.siva.app.ui.theme.Radii.sm))
+        .background(c.surface).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = if (empty) c.muted else c.text, modifier = Modifier.weight(1f))
+        kz.siva.app.ui.components.SIcon(SivaIcons.Chev, tint = c.muted, size = 18.dp)
+    }
+}
+
+/** the site's UniversitySelect: lib/universities (Seifullin first), searchable; a saved name not in the list stays pickable */
+@Composable
+private fun UniversityPicker(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    val c = Siva.c
+    var q by remember { mutableStateOf("") }
+    val list = Universities.search(q)
+    val extra = current.trim().takeIf { it.isNotEmpty() && !Universities.isUniversity(it) && q.isBlank() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Университет", "Университет", "University")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SField(q, { q = it }, tr("Іздеу", "Поиск", "Search"), modifier = Modifier.testTag("uni-search"))
+                LazyColumn(Modifier.fillMaxWidth().height(360.dp).testTag("uni-list")) {
+                    if (extra != null) item { UniRow(extra, "", extra == current) { onPick(extra) } }
+                    items(list, key = { it.name }) { u -> UniRow(u.name, u.city, u.name == current) { onPick(u.name) } }
+                    if (list.isEmpty()) item { Text(tr("Табылмады", "Не найдено", "Nothing found"), style = MaterialTheme.typography.bodyMedium, color = c.muted, modifier = Modifier.padding(8.dp)) }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Болдырмау", "Отмена", "Cancel")) } },
+        containerColor = c.surface,
+    )
+}
+
+@Composable
+private fun UniRow(name: String, city: String, selected: Boolean, onClick: () -> Unit) {
+    val c = Siva.c
+    Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick).padding(vertical = 10.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyMedium, color = c.text)
+            if (city.isNotEmpty()) Text(city, style = MaterialTheme.typography.bodySmall, color = c.muted)
+        }
+        if (selected) kz.siva.app.ui.components.SIcon(SivaIcons.Check, tint = c.primary, size = 18.dp)
+    }
 }
 
 @Composable

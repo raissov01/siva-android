@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kz.siva.app.core.LocalLang
@@ -105,7 +106,7 @@ private fun FeedScreen(topic0: String, onBack: () -> Unit, onOpen: (String) -> U
             else if (!m.member || m.block == "no_university") item {
                 SCard(Modifier.fillMaxWidth()) {
                     Text(tr("Кампус сұрақтарын оқу үшін профильде университетіңізді көрсетіңіз.", "Чтобы читать вопросы кампуса, укажите университет в профиле.", "To read campus questions, set your university in the profile."), style = MaterialTheme.typography.bodyMedium, color = Siva.c.text)
-                    SButton(tr("Профильді толтыру", "Заполнить профиль", "Fill in the profile"), { onOpenWeb(WebRoutes.pathOf("edit")) }, Modifier.fillMaxWidth().padding(top = 10.dp))
+                    SButton(tr("Профильді толтыру", "Заполнить профиль", "Fill in the profile"), { onOpen(CampusRoutes.PROFILE_UNIVERSITY) }, Modifier.fillMaxWidth().padding(top = 10.dp).testTag("campus-set-university"))
                 }
             } else {
                 if (news.isNotEmpty()) {

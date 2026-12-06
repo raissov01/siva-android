@@ -242,7 +242,7 @@ private val TAB_ROUTES = mapOf("home" to Routes.HOME, "learn" to Routes.LEARN, "
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun AppRoot(vm: RootViewModel = koinViewModel()) {
+fun AppRoot(startRoute: String? = null, vm: RootViewModel = koinViewModel()) {
     val s by vm.settings.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.start() }
     CompositionLocalProvider(LocalLang provides s.lang, LocalPlatform provides koinInject(), LocalAppEnv provides koinInject()) {
@@ -386,10 +386,24 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
                         composable(Routes.CAFE_MENU) { e -> kz.siva.app.services.CafeMenuScreen(nav, e.argString("id")?.toLongOrNull() ?: 0) }
                         composable(Routes.CAFE_ORDER) { e -> kz.siva.app.services.CafeOrderScreen(nav, e.argString("id")?.toLongOrNull() ?: 0) }
                     }
+                    if (startRoute != null) LaunchedEffect(Unit) { nav.openLaunchRoute(startRoute) }
                 }
                 if (tabId != null) BottomBar(nav, tabId)
             }
         }
+    }
+}
+
+/**
+ * The iOS debug launch hook's route (-sivaRoute, DEBUG builds only, docs/IOS.md): a tab id, a site path ('/grants',
+ * opened the way a link to it opens), or an app route as is ('calendar', 'study/tools', 'web?p=/grants').
+ */
+private fun NavHostController.openLaunchRoute(r: String) {
+    when {
+        r in Nav.TAB_IDS -> openTab(r)
+        r.startsWith("/") -> open(Opener.targetOfPath(r) ?: OpenTarget.Web(r))
+        // an unknown route is ignored, not a crash
+        else -> runCatching { navigate(r) }
     }
 }
 

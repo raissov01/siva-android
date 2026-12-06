@@ -281,6 +281,20 @@ object WebLinks {
     /** what a web view reports as the title of a page without <title>: its address, often without the scheme */
     private val ADDRESS_TITLE = Regex("""^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:\d+)?([/?#]\S*)?$|^[A-Za-z0-9.-]+:\d+([/?#]\S*)?$""")
 
+    /**
+     * The app's language and theme as the site's own device state (localStorage 'studenthub.v1', merged by the site
+     * over its defaults): without it the page takes the phone's language (a Russian-locale phone shows a Kazakh app's
+     * pages in Russian) and its light theme. Meant for document start, before the site reads the state; only the
+     * two fields are touched; a legacy 'studygo.v1' state is carried over the way the site itself reads it.
+     */
+    fun prefsJs(lang: String, dark: Boolean): String {
+        val l = if (lang in setOf("kk", "ru", "en")) lang else "kk"
+        val t = if (dark) "dark" else "light"
+        return "(function(){try{var k='studenthub.v1',ls=window.localStorage,raw=ls.getItem(k)||ls.getItem('studygo.v1'),s={};" +
+            "try{s=JSON.parse(raw||'{}')||{};}catch(e){s={};}if(typeof s!=='object'||Array.isArray(s))s={};" +
+            "if(s.lang!=='$l'||s.theme!=='$t'||!ls.getItem(k)){s.lang='$l';s.theme='$t';ls.setItem(k,JSON.stringify(s));}}catch(e){}})();"
+    }
+
     /** the page title without the site suffix ("Кесте · SIVA" -> "Кесте"); "" for an address shown as the title */
     fun cleanTitle(t: String?): String = (t ?: "").substringBefore(" · SIVA").substringBefore(" | SIVA").substringBefore(" — SIVA").trim()
         .takeUnless { it.equals("SIVA", true) || it.startsWith("http") || ADDRESS_TITLE.matches(it) } ?: ""

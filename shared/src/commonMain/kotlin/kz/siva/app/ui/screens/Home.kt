@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
@@ -146,8 +147,13 @@ fun HomeScreen(nav: NavController, vm: HomeViewModel = koinViewModel(), cat: Cat
     val open = { ref: String -> nav.navigate(Routes.detail(ref)) }
     val pins = Nav.resolveIds(Nav.DEFAULT_PINS, ctx)
 
+    val list = rememberLazyListState()
+    // the offline / error notice arrives after the first frame as a new first item; the list keeps its first visible
+    // item (the tiles) in place, so the notice would sit above the top edge: a list still at the top shows it
+    val notice = (err != null && st.content.source == "unavailable") || err?.offline == true
+    LaunchedEffect(notice) { if (notice && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().testTag("home"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize().testTag("home"), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (err != null && st.content.source == "unavailable") item { Notice(err!!.message, danger = true) }
             else if (err?.offline == true) item { Notice(tr("Желі жоқ: соңғы сақталған дерек көрсетілген.", "Нет сети: показаны последние сохранённые данные.", "Offline: showing the last saved data.")) }
 

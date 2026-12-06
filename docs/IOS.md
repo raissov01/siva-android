@@ -13,3 +13,26 @@ compiled there.
    Xcode or create an App Store Connect API key (Issuer ID, Key ID, .p8) for the optional `codemagic.yaml` /
    `.github/workflows/ios.yml` cloud builds.
 4. Still missing on iOS (phase 3): the native map view (MapLibre iOS), QR image, calendar via EventKit, push (APNs).
+
+## Debug launch hook (simulator QA)
+
+`simctl` cannot tap, so a **Debug** build reads a few launch arguments
+(`shared/src/iosMain/kotlin/kz/siva/app/MainViewController.kt`, `DebugLaunch`). They are read only when the Kotlin
+framework is a debug binary (`Platform.isDebugBinary`). A Release build ignores them, and no URL scheme reaches them.
+
+```bash
+ID=$(cat ~/siva-build/sim-id)
+xcrun simctl launch $ID kz.siva.app -sivaOnboarded 1 -sivaLang kk -sivaTheme dark -sivaApi prod -sivaRoute calendar
+xcrun simctl io $ID screenshot shot.png
+```
+
+| Argument | Values |
+|---|---|
+| `-sivaRoute` | a tab id (`home`, `learn`, `ai`, `all`), a site path opened the way a link to it opens (`/grants`, `/quiz/join`), or an app route as is (`calendar`, `study/tools`, `campus/qa`, `sections?s=grants`, `detail/opp%3Afeed-738`, `web?p=/useful`). An unknown route is ignored. |
+| `-sivaOnboarded` | `1` skips onboarding, `0` shows it again |
+| `-sivaLang` | `kk`, `ru`, `en` |
+| `-sivaTheme` | `light`, `dark`, `system` |
+| `-sivaApi` | `prod` (https://studenthub.studywithraissov.com, read-only, signed out: never submit anything there) or an origin such as `http://127.0.0.1:8090` |
+
+Onboarding, language and theme are saved like a normal choice in Settings. The route and API apply to that launch only.
+Screens from the first iOS pass are in `docs/screens/ios-2026-12-06/`.

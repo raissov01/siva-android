@@ -93,11 +93,11 @@ class WebHolder : ViewModel() {
     internal var keep: List<Any> = emptyList()
     internal var release: (() -> Unit)? = null
 
-    fun stateFor(url: String): WebState = state?.takeIf { it.url == url } ?: WebState(url).also { release(); state = it }
+    fun stateFor(url: String): WebState = state?.takeIf { it.url == url } ?: WebState(url).also { drop(); state = it }
 
-    private fun release() { release?.invoke(); release = null; view = null; keep = emptyList() }
+    private fun drop() { release?.invoke(); release = null; view = null; keep = emptyList() }
 
-    override fun onCleared() { release(); state = null }
+    override fun onCleared() { drop(); state = null }
 }
 
 /** what the platform view needs to know about the site, and where its navigations lead */

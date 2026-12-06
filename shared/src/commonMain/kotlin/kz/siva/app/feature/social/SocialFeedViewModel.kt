@@ -7,7 +7,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -65,7 +64,7 @@ class SocialFeedViewModel(private val repo: SocialRepository, private val lang: 
     init {
         viewModelScope.launch { repo.variant.collect { v -> _ui.value = _ui.value.copy(variant = v) } }
         // a sign-in or sign-out changes the probe (preview list), the variant and the personalized tab: start again
-        viewModelScope.launch { repo.signedIn.distinctUntilChanged().drop(1).collect { if (started) { picked = null; start(force = true) } } }
+        viewModelScope.launch { repo.signedIn.drop(1).collect { if (started) { picked = null; start(force = true) } } }
     }
 
     private fun t(kk: String, ru: String, en: String) = lang().t(kk, ru, en)

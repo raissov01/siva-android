@@ -261,13 +261,15 @@ private class SivaUIDelegate(var session: WebSession) : NSObject(), WKUIDelegate
 
     override fun webView(webView: WKWebView, runJavaScriptAlertPanelWithMessage: String, initiatedByFrame: WKFrameInfo, completionHandler: () -> Unit) {
         if (!fromSite(initiatedByFrame)) { completionHandler(); return }
+        val done = once<Unit> { completionHandler() }
         val a = UIAlertController.alertControllerWithTitle(null, runJavaScriptAlertPanelWithMessage, UIAlertControllerStyleAlert)
-        a.addAction(UIAlertAction.actionWithTitle(ok, UIAlertActionStyleDefault) { _ -> completionHandler() })
-        if (!present(a)) completionHandler()
+        a.addAction(UIAlertAction.actionWithTitle(ok, UIAlertActionStyleDefault) { _ -> done(Unit) })
+        if (!present(a)) done(Unit)
     }
 
     override fun webView(webView: WKWebView, runJavaScriptConfirmPanelWithMessage: String, initiatedByFrame: WKFrameInfo, completionHandler: (Boolean) -> Unit) {
         if (!fromSite(initiatedByFrame)) { completionHandler(false); return }
+        val completionHandler = once(completionHandler)
         val a = UIAlertController.alertControllerWithTitle(null, runJavaScriptConfirmPanelWithMessage, UIAlertControllerStyleAlert)
         a.addAction(UIAlertAction.actionWithTitle(cancel, UIAlertActionStyleCancel) { _ -> completionHandler(false) })
         a.addAction(UIAlertAction.actionWithTitle(ok, UIAlertActionStyleDefault) { _ -> completionHandler(true) })
@@ -276,6 +278,7 @@ private class SivaUIDelegate(var session: WebSession) : NSObject(), WKUIDelegate
 
     override fun webView(webView: WKWebView, runJavaScriptTextInputPanelWithPrompt: String, defaultText: String?, initiatedByFrame: WKFrameInfo, completionHandler: (String?) -> Unit) {
         if (!fromSite(initiatedByFrame)) { completionHandler(null); return }
+        val completionHandler = once(completionHandler)
         val a = UIAlertController.alertControllerWithTitle(null, runJavaScriptTextInputPanelWithPrompt, UIAlertControllerStyleAlert)
         a.addTextFieldWithConfigurationHandler { tf -> tf?.text = defaultText }
         a.addAction(UIAlertAction.actionWithTitle(cancel, UIAlertActionStyleCancel) { _ -> completionHandler(null) })
@@ -285,12 +288,23 @@ private class SivaUIDelegate(var session: WebSession) : NSObject(), WKUIDelegate
         if (!present(a)) completionHandler(null)
     }
 
-    /** on the top-most view controller; false when there is none (the page then gets the default answer) */
+    /**
+     * On the top-most view controller. false when the panel is not on screen (the page then gets the default answer at
+     * once): no controller, one being presented or dismissed (UIKit would drop this presentation silently, and WebKit
+     * throws when a panel's completion handler is never called), or the presentation did not take.
+     */
     private fun present(a: UIAlertController): Boolean {
         var vc: UIViewController? = UIApplication.sharedApplication.keyWindow?.rootViewController
         while (vc?.presentedViewController != null) vc = vc.presentedViewController
         val top = vc ?: return false
+        if (top.isBeingPresented() || top.isBeingDismissed()) return false
         top.presentViewController(a, animated = true, completion = null)
-        return true
+        return top.presentedViewController == a
+    }
+
+    /** a panel's handler runs once: the default answer already given when the panel shows up late is not given again */
+    private fun <T> once(f: (T) -> Unit): (T) -> Unit {
+        var called = false
+        return { v -> if (!called) { called = true; f(v) } }
     }
 }

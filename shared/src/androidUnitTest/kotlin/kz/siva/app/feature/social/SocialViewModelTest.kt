@@ -247,7 +247,8 @@ class SocialViewModelTest {
         job.cancel()
     }
 
-    /** sign-out: the kept feed pages, topics and «Саған сай» seen marks go; the next screen probes again */
+    /** sign-out: the kept feed pages and topics go, the next screen probes again; the «Саған сай» seen marks and their
+        switch are the device's own and go only with the account's deletion */
     @Test fun clearForgetsTheAccountsDeviceData() {
         onAnon()
         val repo = repo()
@@ -255,11 +256,15 @@ class SocialViewModelTest {
         sfAwait { vm.ui.value.list?.posts?.isNotEmpty() == true && cache.m.keys.any { it.startsWith(SocialKeys.FEED) } }
         kotlinx.coroutines.runBlocking { repo.putSeen(mapOf("o1" to 1L)); repo.setHideSeen(true) }
         cache.m["other.key"] = "kept"
-        repo.clear()
-        sfAwait { cache.m.keys.none { it.startsWith("social.") && it != SocialKeys.CONFIG } }
+        repo.clearAccount()
+        sfAwait { cache.m.keys.none { it.startsWith(SocialKeys.FEED) || it.startsWith(SocialKeys.TOPICS) } }
         assertEquals("kept", cache.m["other.key"])
         assertEquals(SocialAvail.Unknown, repo.avail.value)
         assertNull(repo.variant.value)
+        kotlinx.coroutines.runBlocking { assertEquals(mapOf("o1" to 1L), repo.seen()); assertTrue(repo.hideSeenOn()) }
+        repo.clearDevice()
+        sfAwait { cache.m.keys.none { it.startsWith("social.") && it != SocialKeys.CONFIG } }
+        assertEquals("kept", cache.m["other.key"])
         kotlinx.coroutines.runBlocking { assertTrue(repo.seen().isEmpty()); assertFalse(repo.hideSeenOn()) }
     }
 }

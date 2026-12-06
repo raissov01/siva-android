@@ -11,6 +11,9 @@ import kz.siva.app.net.User
 import kz.siva.app.platform.WebCookies
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionJanitorTest {
@@ -68,6 +71,72 @@ class SessionJanitorTest {
         j.watch(backgroundScope)
         assertEquals(1, account)
         assertEquals(0L, j.owner)
+    }
+
+    /**
+     * The real stores, as Koin wires them ([SessionCaches]): a plain end of the session forgets only server copies; what
+     * exists only on this phone (hand-entered grades, the GPA plan, study notes, the AI chat, the seen marks) stays until
+     * the account is deleted.
+     */
+    @Test fun endOfSessionForgetsServerCopiesOnlyDeletionForgetsTheRest() = runTest(UnconfinedTestDispatcher()) {
+        val settings = MapSettings()
+        val api = kz.siva.app.net.Api(tokens, kz.siva.app.net.FakeEnv("http://127.0.0.1:8080"), kz.siva.app.net.Script().engine)
+        val grades = kz.siva.app.feature.grades.GradesStore(settings)
+        val timetable = kz.siva.app.feature.timetable.TimetableRepository(kz.siva.app.feature.timetable.TimetableApi(api),
+            object : kz.siva.app.feature.timetable.UserIdSource { override suspend fun userId(): Long? = 7 }, settings, { 0L })
+        val live = kz.siva.app.feature.quiz.LiveIdentityStore()
+        val socialCache = object : kz.siva.app.feature.social.SocialCache {
+            val m = mutableMapOf<String, String>()
+            override suspend fun get(key: String) = m[key]
+            override suspend fun put(key: String, json: String) { m[key] = json }
+            override suspend fun removePrefix(prefix: String) { m.keys.removeAll { it.startsWith(prefix) } }
+        }
+        val social = kz.siva.app.feature.social.SocialRepository(kz.siva.app.feature.social.SocialApi(api), socialCache, tokens.signedIn,
+            dispatcher = UnconfinedTestDispatcher(testScheduler))
+        val study = kz.siva.app.feature.study.StudyStore(settings) { 1L }
+        val chat = kz.siva.app.feature.ai.SettingsChatStore(settings)
+        val caches = kz.siva.app.di.SessionCaches({ timetable }, { grades }, { live }, { social }, { study }, { chat })
+        val jj = SessionJanitor(tokens, me, kv, { "https://s.kz" }, web, caches.account, caches.device)
+
+        grades.setPlan(listOf(kz.siva.app.feature.grades.PlanRow("Физика", 5, "A")))
+        grades.updateEntry("phys", "Физика", 1L) { it }
+        grades.setCustomSubjects(listOf(kz.siva.app.feature.grades.CustomSubject("own1", "Өз пәнім")))
+        grades.saveTyped("7:2026:1", mapOf("Физика" to mapOf("rk1|1" to 90.0)))
+        grades.putPlCache("""{"status":"ok"}""")
+        settings.putString(kz.siva.app.feature.timetable.TimetableRepository.KEY, "{}")
+        live.save(kz.siva.app.feature.quiz.LiveIdentity("ABC", "nick", "key"))
+        social.keepPage("all", kz.siva.app.feature.social.FeedPage())
+        social.putSeen(mapOf("p1" to 1L))
+        social.setHideSeen(true)
+        val t0 = 1L
+        assertTrue(study.saveNote(kz.siva.app.feature.study.Note("n1", "s1", kz.siva.app.feature.study.Template.LECTURE, "x", emptyList(), "", "", t0, t0)))
+        chat.save(listOf(kz.siva.app.feature.ai.ChatMsg("user", "сәлем")))
+
+        jj.accountData()
+        // server copies: gone
+        assertNull(grades.plCache())
+        assertNull(settings.getStringOrNull(kz.siva.app.feature.timetable.TimetableRepository.KEY))
+        assertNull(live.read("ABC"))
+        assertTrue(socialCache.m.keys.none { it.startsWith(kz.siva.app.feature.social.SocialKeys.FEED) })
+        // the device's own: kept, in the store and on disk
+        assertEquals(1, grades.plan.value.size)
+        assertEquals(1, kz.siva.app.feature.grades.GradesStore(settings).plan.value.size)
+        assertEquals(1, kz.siva.app.feature.grades.GradesStore(settings).scores.value.size)
+        assertEquals(1, kz.siva.app.feature.grades.GradesStore(settings).customSubjects.value.size)
+        assertTrue(grades.typed("7:2026:1").isNotEmpty())
+        assertEquals(1, kz.siva.app.feature.study.StudyStore(settings).notes.value.size)
+        assertEquals(1, chat.load().size)
+        assertEquals(mapOf("p1" to 1L), social.seen())
+        assertTrue(social.hideSeenOn())
+
+        jj.deviceData()
+        assertTrue(kz.siva.app.feature.grades.GradesStore(settings).plan.value.isEmpty())
+        assertTrue(grades.scores.value.isEmpty())
+        assertTrue(grades.typed("7:2026:1").isEmpty())
+        assertTrue(kz.siva.app.feature.study.StudyStore(settings).notes.value.isEmpty())
+        assertTrue(chat.load().isEmpty())
+        assertTrue(social.seen().isEmpty())
+        assertFalse(social.hideSeenOn())
     }
 
     @Test fun deletionAlsoClearsTheDeviceData() {

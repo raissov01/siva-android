@@ -140,7 +140,8 @@ class GradesStore(private val settings: Settings) {
     fun plCache(): String? = settings.getStringOrNull(K_PL)
     fun putPlCache(raw: String) = settings.putString(K_PL, raw)
 
-    /** «delete all data» / sign-out / another account: everything of this feature goes */
+    /** account deletion / «delete all data»: everything of this feature goes, the device-only sheet, plan and marks too.
+        A plain sign-out, a 401 or another account drop only the Platonus copy ([dropPlCache]). */
     fun clearAll() {
         for (k in settings.keys.filter { it.startsWith("grades.") }) settings.remove(k)
         _scores.value = emptyList(); _formula.value = null; _subjects.value = emptyList(); _plan.value = emptyList()

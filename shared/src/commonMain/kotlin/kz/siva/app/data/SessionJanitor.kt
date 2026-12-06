@@ -13,10 +13,10 @@ import kz.siva.app.platform.WebCookies
  * The ONE place that forgets an account's data on this device, whatever ended the session: «Шығу» in the app, a
  * sign-out inside a web page (its sh_session written back as none), any 401, /api/me answering no user, or a
  * different account signing in. It remembers the account whose data the device holds ([OWNER_KEY]); when the session
- * is gone, or another account shows up, [accountData] runs: the account's caches (official timetable, the Platonus
- * gradebook and score sheet, quiz live-room identities, the student feed pages and marks) and the web views' site
- * data (cookies, localStorage, IndexedDB). Kept on a plain sign-out, as on the site: study notes, cards, review and
- * focus logs and the AI chat history. [deviceData] (account deletion) forgets those as well.
+ * is gone, or another account shows up, [accountData] runs: the account's server copies ([kz.siva.app.di.SessionCaches]:
+ * official timetable, the Platonus gradebook copy, quiz live-room identities, the student feed pages) and the web views'
+ * session. Kept on a plain sign-out, as on the site: everything made on this phone and stored nowhere else (the grades
+ * sheet, GPA plan, study notes and cards, the AI chat history). [deviceData] (account deletion) forgets those as well.
  */
 class SessionJanitor(
     private val tokens: TokenStore,

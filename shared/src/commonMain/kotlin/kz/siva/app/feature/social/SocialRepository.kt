@@ -38,8 +38,9 @@ class SocialRepository(
     private val cache: SocialCache,
     val signedIn: StateFlow<Boolean>,
     private val now: () -> Long = { nowMs() },
+    dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Default,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val _variant = MutableStateFlow<String?>(null)
     /** the viewer's variant as last answered by the API (null until a social answer arrived) */
     val variant: StateFlow<String?> = _variant.asStateFlow()
@@ -127,20 +128,30 @@ class SocialRepository(
     suspend fun hideSeenOn(): Boolean = cache.get(SocialKeys.HIDE_SEEN) == "1"
     suspend fun setHideSeen(on: Boolean) { cache.put(SocialKeys.HIDE_SEEN, if (on) "1" else "0") }
 
-    /** sign-out / account deletion: forget what belongs to the account on this device: the probe and variant in memory,
-        the kept feed pages and topics, the «Саған сай» seen marks and their switch. `me` and the mutes live only in
-        the screens' ViewModels and go with them. */
-    fun clear() {
+    /** the session ended (sign-out, a 401, another account): what the server gave this account and can give again goes:
+        the probe and variant in memory, the kept feed pages and topics. `me` and the mutes live only in the screens'
+        ViewModels and go with them. The «Саған сай» seen marks and their switch are the device's own (the site keeps
+        S.seen in its device state, which its sign-out keeps): [clearDevice]. */
+    fun clearAccount() {
         probe = null
         _variant.value = null
         _avail.value = SocialAvail.Unknown
         scope.launch {
             cache.removePrefix(SocialKeys.FEED + "|")
             cache.removePrefix(SocialKeys.TOPICS + "|")
+        }
+    }
+
+    /** account deletion: the device-only seen marks and the hide-seen switch go too */
+    fun clearDevice() {
+        scope.launch {
             cache.removePrefix(SocialKeys.SEEN)
             cache.removePrefix(SocialKeys.HIDE_SEEN)
         }
     }
+
+    /** everything of [clearAccount] and [clearDevice] */
+    fun clear() { clearAccount(); clearDevice() }
 
     /* ---------- impressions ---------- */
 

@@ -88,10 +88,10 @@ class AccountViewModel(
 
     fun consent(adult: Boolean?, done: () -> Unit) = act { account.consent(adult); done() }
     /**
-     * signed out: the group / official timetable, the grades and the quiz live-room identities go too. The AI chat
-     * history stays, as on the site; so do notes, cards, review and focus logs (device-only on the site as well). The
-     * campus services and the other quiz screens keep nothing on the device. «Студент ағыны» forgets its kept feed
-     * pages, topics, probe and the «Саған сай» seen marks.
+     * signed out: what the server gave this account and gives again goes ([kz.siva.app.di.SessionCaches.account]: the
+     * group / official timetable, the Platonus gradebook copy, the quiz live-room identities, «Студент ағыны»'s kept
+     * pages and topics). What exists only on this phone stays, as on the site: the hand-entered grades, the GPA plan,
+     * notes, cards, review and focus logs, the AI chat history, the «Саған сай» seen marks.
      */
     fun logout(all: Boolean = false) = act { try { account.logout(all) } finally { janitor.accountData() } }
     /** the account and everything of it on the device, the study tools and the AI chat included ([SessionJanitor.deviceData]) */

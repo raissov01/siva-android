@@ -198,7 +198,12 @@ fun AiScreen(
                     if (err.retryable && ui.canRetry) LinkButton(tr("Қайталау", "Повторить", "Retry"), { vm.retry() }, Modifier.testTag("ai-retry"))
                 }
             } else if (ui.canRetry) item(key = "dangling") {
-                LinkButton(tr("Қайталау", "Повторить", "Retry"), { vm.retry() }, Modifier.testTag("ai-retry"))
+                // the last question has no answer (the app was closed or the request failed earlier): say so, not a bare link
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Бұл сұраққа жауап келмеді.", "На этот вопрос ответа нет.", "This question got no answer."),
+                        style = MaterialTheme.typography.bodySmall, color = Siva.c.muted)
+                    LinkButton(tr("Қайталау", "Повторить", "Retry"), { vm.retry() }, Modifier.testTag("ai-retry"))
+                }
             }
         }
         Composer(

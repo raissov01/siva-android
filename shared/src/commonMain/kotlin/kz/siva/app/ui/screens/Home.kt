@@ -77,6 +77,12 @@ import kz.siva.app.logic.Sections
 import kz.siva.app.logic.Timetable
 import kz.siva.app.net.Content
 import kz.siva.app.ui.Routes
+import kz.siva.app.ui.CatalogViewModel
+import kz.siva.app.ui.TileGrid
+import kz.siva.app.ui.openModule
+import kz.siva.app.ui.openTab
+import kz.siva.app.ui.openView
+import kz.siva.app.logic.Nav
 import kz.siva.app.ui.components.Empty
 import kz.siva.app.ui.components.IconTile
 import kz.siva.app.ui.components.LinkButton
@@ -118,118 +124,82 @@ class HomeViewModel(
     fun refresh() { viewModelScope.launch { contentRepo.refresh() } }
 }
 
+/**
+ * «Бүгін» (web components/views/home.tsx + today.tsx), from the data the app has: the nearest deadline as the banner,
+ * the pinned services grid, the 2×2 quick actions, the «Бүгін» list (next class, reminded deadlines; one hint row when
+ * empty), then the contextual blocks the app already had (today's classes, news). Search, the bell and the avatar are
+ * in the header (AppRoot). The Platonus banner/marks and «Соңғы ашылғандар» need data the app does not have yet.
+ */
 @Composable
-fun HomeScreen(nav: NavController, vm: HomeViewModel = koinViewModel()) {
+fun HomeScreen(nav: NavController, vm: HomeViewModel = koinViewModel(), cat: CatalogViewModel = koinViewModel()) {
     val st by vm.state.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val err by vm.error.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
+    val ctx by cat.ctx.collectAsStateWithLifecycle()
     val lang = LocalLang.current
     val c = Siva.c
-    var q by remember { mutableStateOf("") }
     val today = AlmatyDate.today(now)
     val wd = AlmatyDate.weekdayMon(today)
     val todays = Timetable.on(st.classes, wd)
     val next = Timetable.next(st.classes, wd, AlmatyDate.nowMinutes(now))
     val open = { ref: String -> nav.navigate(Routes.detail(ref)) }
+    val pins = Nav.resolveIds(Nav.DEFAULT_PINS, ctx)
 
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().testTag("home"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BrandMark(36.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(if (st.name.isNotBlank()) tr("Сәлем, ${st.name}", "Привет, ${st.name}", "Hi, ${st.name}") else tr("Сәлем!", "Привет!", "Hi!"),
-                            style = MaterialTheme.typography.headlineSmall, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(AlmatyDate.WEEK_LONG.getValue(lang)[wd] + ", " + AlmatyDate.fDate(today, lang, today), style = MaterialTheme.typography.bodySmall, color = c.muted)
-                    }
-                    IconButton(onClick = { nav.navigate(Routes.SETTINGS) }) { SIcon(SivaIcons.Gear, tint = c.muted, contentDescription = tr("Баптаулар", "Настройки", "Settings")) }
-                }
-            }
-            item {
-                SField(q, { q = it }, tr("Не іздейсің?", "Что ищешь?", "What are you looking for?"),
-                    trailing = { SIcon(SivaIcons.Search, tint = c.muted, size = 20.dp) }, modifier = Modifier.testTag("home-search"))
-            }
-            if (q.isNotBlank()) {
-                val hits = search(st.content, q, lang, today)
-                if (hits.isEmpty()) item { Empty(SivaIcons.Search, tr("Ештеңе табылмады.", "Ничего не найдено.", "Nothing found.")) }
-                items(hits, key = { "s" + it.ref }) { h -> ItemRow(h, onClick = { open(h.ref) }) }
-                return@LazyColumn
-            }
             if (err != null && st.content.source == "unavailable") item { Notice(err!!.message, danger = true) }
             else if (err?.offline == true) item { Notice(tr("Желі жоқ: соңғы сақталған дерек көрсетілген.", "Нет сети: показаны последние сохранённые данные.", "Offline: showing the last saved data.")) }
 
-            // next class
-            item {
-                when {
-                    st.classes.isEmpty() -> SCard {
+            // one banner: the nearest reminded deadline
+            st.agenda.firstOrNull()?.let { a ->
+                item(key = "banner") {
+                    SCard(fill = c.primary, border = c.primary, onClick = { a.ref?.let(open) ?: nav.navigate(Routes.CALENDAR) }, modifier = Modifier.fillMaxWidth().testTag("home-banner")) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconTile(SivaIcons.Timetable, 0)
-                            Spacer(Modifier.width(12.dp))
-                            Text(tr("Кестеңізді қосыңыз", "Добавьте своё расписание", "Add your timetable"), style = MaterialTheme.typography.titleMedium, color = c.text)
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(tr("Сабақтарыңызды бір рет енгізіңіз: мұнда келесі сабақ, күнтізбеде апталық кесте шығады. Кесте тек осы құрылғыда сақталады.",
-                            "Внесите пары один раз: здесь появится следующая пара, в календаре — недельное расписание. Расписание хранится только на этом устройстве.",
-                            "Enter your classes once: the next class shows here and the week in the calendar. Stored only on this device."),
-                            style = MaterialTheme.typography.bodySmall, color = c.muted)
-                        Spacer(Modifier.height(12.dp))
-                        SButton(tr("Кестені қосу", "Добавить расписание", "Add timetable"), { nav.navigate(Routes.TIMETABLE) }, icon = SivaIcons.Plus, modifier = Modifier.testTag("add-timetable"))
-                    }
-                    next == null -> SCard {
-                        Text(tr("Бүгін басқа сабақ жоқ", "Сегодня больше нет пар", "No more classes today"), style = MaterialTheme.typography.titleMedium, color = c.text)
-                        Text(tr("Аптаның кестесі күнтізбеде.", "Расписание недели — в календаре.", "The week's timetable is in the calendar."), style = MaterialTheme.typography.bodySmall, color = c.muted)
-                        LinkButton(tr("Күнтізбені ашу", "Открыть календарь", "Open calendar"), { nav.navigate(Routes.CALENDAR) })
-                    }
-                    else -> {
-                        val left = AlmatyDate.toMin(next.t) - AlmatyDate.nowMinutes(now)
-                        SCard(fill = c.primarySoft, border = c.primarySoft) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (left > 0) tr("Келесі сабақ", "Следующая пара", "Next class") + ", " + inMinutes(left, lang) else tr("Қазір жүріп жатыр", "Идёт сейчас", "In progress"),
-                                    style = MaterialTheme.typography.labelMedium, color = c.primary, modifier = Modifier.weight(1f))
-                                Text(next.t, style = MaterialTheme.typography.titleLarge, color = c.primary)
+                            Column(Modifier.weight(1f)) {
+                                Text(a.title(lang), style = MaterialTheme.typography.titleMedium, color = c.onPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(tr("Ең жақын мерзім", "Ближайший срок", "Nearest deadline") + " · " + agendaWhen(a, today, lang), style = MaterialTheme.typography.bodySmall, color = c.onPrimary)
                             }
-                            Spacer(Modifier.height(4.dp))
-                            Text(next.name, style = MaterialTheme.typography.titleLarge, color = c.text)
-                            Text(listOf(next.kind, if (next.room.isNotBlank()) tr("аудитория", "аудитория", "room") + " " + next.room else "").filter { it.isNotBlank() }.joinToString(", ") +
-                                " · ${next.t}–${next.end}", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                            Spacer(Modifier.width(12.dp))
+                            SIcon(SivaIcons.Clock, tint = c.onPrimary, size = 26.dp)
                         }
                     }
                 }
             }
-            // sections
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(Sections.ALL, key = { it.id.name }) { s ->
-                        val tone = s.id.ordinal % 5
-                        SCard(Modifier.width(132.dp).height(108.dp), onClick = { nav.navigate(Routes.sections(s.id.name.lowercase())) }, padding = PaddingValues(12.dp)) {
-                            IconTile(iconOf(s.icon), tone, 36.dp)
-                            Spacer(Modifier.height(8.dp))
-                            Text(lt(s.label), style = MaterialTheme.typography.labelMedium, color = c.text, maxLines = 2, softWrap = true)
-                        }
-                    }
+
+            if (pins.isNotEmpty()) item(key = "pins") { TileGrid(pins) { m -> nav.openModule(m, lang.l(m.label)) } }
+
+            item(key = "acts") { HomeActions(nav, ctx.platonus, ctx.signedIn) }
+
+            // «Бүгін»: next class, reminded deadlines; nothing: one hint row
+            item(key = "today-h") { SectionHead(tr("Бүгін", "Сегодня", "Today"), more = { LinkButton(tr("Күнтізбе", "Календарь", "Calendar"), { nav.navigate(Routes.CALENDAR) }) }) }
+            if (st.classes.isNotEmpty()) item(key = "next") {
+                if (next == null) RowItem(tr("Бүгін басқа сабақ жоқ", "Сегодня больше нет пар", "No more classes today"), sub = tr("Аптаның кестесі күнтізбеде", "Расписание недели — в календаре", "The week's timetable is in the calendar"),
+                    icon = SivaIcons.Timetable, tone = 0, onClick = { nav.navigate(Routes.CALENDAR) }, modifier = Modifier.testTag("next-class"))
+                else {
+                    val left = AlmatyDate.toMin(next.t) - AlmatyDate.nowMinutes(now)
+                    val whenTxt = if (left > 0) tr("Келесі сабақ", "Следующая пара", "Next class") + ", " + inMinutes(left, lang) else tr("Қазір жүріп жатыр", "Идёт сейчас", "In progress")
+                    val where = if (next.room.isNotBlank()) tr("аудитория", "аудитория", "room") + " " + next.room else ""
+                    RowItem("${next.t} · ${next.name}", sub = listOf(whenTxt, where).filter { it.isNotBlank() }.joinToString(" · "),
+                        icon = SivaIcons.Timetable, tone = 0, onClick = { nav.navigate(if (next.room.isNotBlank()) Routes.MAP else Routes.TIMETABLE) }, modifier = Modifier.testTag("next-class"))
                 }
             }
-            item {
-                RowItem(tr("Қызметтер", "Сервисы", "Services"), sub = tr("Кофехана, полиграфия, клубтар, карта", "Кофейня, полиграфия, клубы, карта", "Café, print shop, clubs, map"),
-                    icon = SivaIcons.Cup, tone = 3, onClick = { nav.navigate(Routes.SERVICES) }, modifier = Modifier.testTag("home-services"))
+            items(st.agenda.take(5), key = { "a" + it.id }) { a ->
+                RowItem(a.title(lang), sub = agendaWhen(a, today, lang), icon = iconOf(a.icon), tone = a.tone,
+                    onClick = a.ref?.let { r -> { open(r) } } ?: { nav.navigate(Routes.CALENDAR) })
             }
+            if (st.classes.isEmpty() && st.agenda.isEmpty()) item(key = "today-empty") {
+                RowItem(tr("Бүгінгі сабақтар белгісіз", "Пары на сегодня неизвестны", "Today's classes are unknown"),
+                    sub = tr("Кестені қосыңыз немесе мерзімді күнтізбеге қосыңыз", "Добавьте расписание или срок в календарь", "Add your timetable or a deadline to the calendar"),
+                    icon = SivaIcons.Timetable, tone = 0, onClick = { nav.navigate(Routes.TIMETABLE) }, modifier = Modifier.testTag("today-empty"))
+            }
+
             if (todays.isNotEmpty()) {
                 item { SectionHead(tr("Бүгінгі сабақтар", "Пары сегодня", "Today's classes"), more = { LinkButton(tr("Кестені өзгерту", "Изменить", "Edit"), { nav.navigate(Routes.TIMETABLE) }) }) }
                 items(todays, key = { "c" + it.id }) { e ->
                     RowItem(e.name, sub = "${e.t}–${e.end}" + listOf(e.kind, if (e.room.isNotBlank()) tr("ауд.", "ауд.", "room") + " " + e.room else "").filter { it.isNotBlank() }.joinToString(", ", prefix = " · "),
                         icon = SivaIcons.Book, tone = 0, titleWeight = if (e.id == next?.id) FontWeight.Bold else FontWeight.SemiBold)
                 }
-            }
-            item { SectionHead(tr("Жақын мерзімдер", "Ближайшие сроки", "Upcoming deadlines"), more = { LinkButton(tr("Күнтізбе", "Календарь", "Calendar"), { nav.navigate(Routes.CALENDAR) }) }) }
-            if (st.agenda.isEmpty()) item {
-                Empty(SivaIcons.Clock, tr("Алдағы 7 күнде мерзім жоқ. Мүмкіндікті күнтізбеге қосыңыз немесе өз мерзіміңізді жазыңыз.",
-                    "На ближайшие 7 дней сроков нет. Добавьте возможность в календарь или запишите свой срок.",
-                    "No deadlines in the next 7 days. Pin an opportunity or add your own."))
-            } else items(st.agenda.take(5), key = { "a" + it.id }) { a ->
-                RowItem(a.title(lang), sub = agendaWhen(a, today, lang), icon = iconOf(a.icon), tone = a.tone,
-                    onClick = a.ref?.let { r -> { open(r) } } ?: { nav.navigate(Routes.CALENDAR) })
             }
             item { SectionHead(tr("Жаңалықтар", "Новости", "News"), more = { LinkButton(tr("Барлығын қарау", "Смотреть все", "See all"), { nav.navigate(Routes.sections("events")) }) }) }
             val news = news(st.content, today)
@@ -238,6 +208,40 @@ fun HomeScreen(nav: NavController, vm: HomeViewModel = koinViewModel()) {
                 else Empty(SivaIcons.Megaphone, tr("Әзірге жаңалық жоқ.", "Пока новостей нет.", "No news yet."))
             } else items(news, key = { "n" + it.ref }) { n -> ItemRow(n, onClick = { open(n.ref) }) }
             item { Spacer(Modifier.height(8.dp)) }
+        }
+    }
+}
+
+/** the 2×2 quick actions (today.tsx HomeActions): ask the AI, the GPA simulator, a certificate, Platonus */
+@Composable
+private fun HomeActions(nav: NavController, platonus: Boolean, signedIn: Boolean) {
+    val acts = listOf(
+        Triple("ai", SivaIcons.Spark, tr("ЖИ-ден сұра", "Спроси ИИ", "Ask the AI")),
+        Triple("gpa", SivaIcons.Calc, tr("GPA симулятор", "Симулятор GPA", "GPA simulator")),
+        Triple("certificates", SivaIcons.Doc, tr("Анықтама алу", "Получить справку", "Get a certificate")),
+        Triple("platonus", SivaIcons.Chart, "Platonus"),
+    )
+    val titles = acts.associate { it.first to it.third }
+    val run = { id: String ->
+        when (id) {
+            "ai" -> nav.openTab("ai")
+            "gpa" -> nav.openView("gpa", titles.getValue(id))
+            "certificates" -> nav.openView("certificates", titles.getValue(id))
+            // without the server's Platonus link: the grades page; signed out, the site asks to sign in first
+            else -> if (!platonus) nav.openView("grades") else if (!signedIn) nav.navigate(Routes.SIGNIN) else nav.openView("grades?t=platonus", "Platonus")
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (pair in acts.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for ((id, icon, label) in pair) {
+                SCard(Modifier.weight(1f).testTag("act-$id"), onClick = { run(id) }, padding = PaddingValues(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconTile(icon, 0, 36.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(label, style = MaterialTheme.typography.labelLarge, color = Siva.c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
         }
     }
 }
@@ -260,7 +264,8 @@ private fun news(c: Content, today: LocalDate): List<ListItem> {
     return ev + opps + jobs
 }
 
-private fun search(c: Content, q: String, lang: Lang, today: LocalDate): List<ListItem> {
+/** feed items matching a query, across every section (the content half of «Іздеу») */
+fun searchContent(c: Content, q: String, lang: Lang, today: LocalDate): List<ListItem> {
     val f = kz.siva.app.logic.Filters(q = q)
     return SectionId.entries.flatMap { id ->
         val tabs = Sections.of(id).tabs.ifEmpty { listOf(kz.siva.app.logic.Tab("", kz.siva.app.net.LText())) }

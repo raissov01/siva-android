@@ -159,7 +159,8 @@ private fun Radio(label: String, on: Boolean, pick: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ProfileScreen(nav: NavController, vm: AccountViewModel = koinViewModel()) {
+fun ProfileScreen(nav: NavController, vm: AccountViewModel = koinViewModel(), cat: kz.siva.app.ui.CatalogViewModel = koinViewModel()) {
+    val navCtx by cat.ctx.collectAsStateWithLifecycle()
     val c = Siva.c
     val me by vm.me.collectAsStateWithLifecycle()
     val signedIn by vm.signedIn.collectAsStateWithLifecycle()
@@ -171,8 +172,9 @@ fun ProfileScreen(nav: NavController, vm: AccountViewModel = koinViewModel()) {
     var spec by remember(s.spec) { mutableStateOf(s.spec) }
     var course by remember(s.course) { mutableStateOf(s.course) }
     val user = me?.user
+    Column(Modifier.fillMaxSize()) {
+    TopBar(tr("Профиль", "Профиль", "Profile"), onBack = { nav.popBackStack() })
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text(tr("Профиль", "Профиль", "Profile"), style = MaterialTheme.typography.headlineSmall, color = c.text) }
         item {
             SCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -209,11 +211,9 @@ fun ProfileScreen(nav: NavController, vm: AccountViewModel = koinViewModel()) {
             RowItem(tr("Келісім беру", "Дать согласие", "Give consent"), sub = tr("Аккаунтты қолдану үшін деректер туралы келісім керек", "Чтобы пользоваться аккаунтом, нужно согласие на обработку данных", "Consent is needed to use the account"),
                 icon = SivaIcons.Shield, tone = 1, onClick = { nav.navigate(Routes.CONSENT) })
         }
-        item { RowItem(tr("Қызметтер", "Сервисы", "Services"), icon = SivaIcons.Cup, tone = 3, onClick = { nav.navigate(Routes.SERVICES) }) }
-        item { RowItem(tr("Сабақ кестесі", "Расписание", "Timetable"), icon = SivaIcons.Timetable, tone = 4, onClick = { nav.navigate(Routes.TIMETABLE) }) }
-        item { RowItem(tr("Сақталғандар", "Сохранённое", "Saved"), sub = if (saved.isEmpty()) null else "${saved.size}", icon = SivaIcons.Heart, tone = 1, onClick = { nav.navigate(Routes.SAVED) }) }
-        item { RowItem(tr("Баптаулар", "Настройки", "Settings"), icon = SivaIcons.Gear, tone = 2, onClick = { nav.navigate(Routes.SETTINGS) }, modifier = Modifier.testTag("profile-settings")) }
-    }
+        // the «Профиль» category of the catalog (the site's «Мен» page): saved, inbox, settings open natively, the rest on the site
+        item { kz.siva.app.ui.ProfileHubRows(nav, navCtx) }
+    }    }
 }
 
 @Composable

@@ -66,7 +66,11 @@ pins (add-to-calendar), saved items, onboarding answers, GPA. Courses come from 
 | S11 | Profile + saved list | signed out / signed in |
 | S12 | Settings: language kk/ru/en, theme (system/light/dark), account (logout, delete), about/licences, debug base URL | |
 
-Bottom navigation: Басты (home) · Бөлімдер (sections) · Күнтізбе (calendar) · Хабарлар (inbox) · Профиль.
+Bottom navigation (since 2026-12, parity with the site's lib/nav.ts): Бүгін · Оқу · ЖИ · Барлығы; on the tab roots the
+header has search, the bell (inbox, unread count) and the round avatar (profile). The service catalog (MODULES, HUBS,
+visibility rules, pathOf) is ported to `logic/Nav.kt`, `Pages.kt`, `NavSections.kt`, `WebRoutes.kt`; `ui/Open.kt`
+decides per view: native screen if the app has one, else the site page in the in-app `WebScreen` (signed in with the
+app's session, site chrome hidden).
 
 ## Phase 2 — services
 

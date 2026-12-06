@@ -76,6 +76,7 @@ import kz.siva.app.ui.components.Notice
 import kz.siva.app.ui.components.SButton
 import kz.siva.app.ui.components.SField
 import kz.siva.app.ui.components.SIcon
+import kz.siva.app.ui.components.TopBar
 import kz.siva.app.ui.components.iconOf
 import kz.siva.app.ui.icons.SivaIcons
 import kz.siva.app.ui.theme.Siva
@@ -126,9 +127,7 @@ fun SectionsScreen(nav: NavController, s: String, t: String, vm: SectionsViewMod
     val items = Listing.items(content, section, tab, f, settings.spec, lang, today)
 
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-            Text(tr("Бөлімдер", "Разделы", "Sections"), style = MaterialTheme.typography.headlineSmall, color = c.text)
-        }
+        TopBar(lt(Sections.of(section).label), onBack = { nav.popBackStack() })
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(Sections.ALL, key = { it.id.name }) { sec ->
                 Chip(lt(sec.label), sec.id == section, { vm.pick(sec.id) }, icon = iconOf(sec.icon), modifier = Modifier.testTag("sec-" + sec.id.name.lowercase()))

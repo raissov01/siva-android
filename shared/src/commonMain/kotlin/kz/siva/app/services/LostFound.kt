@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kz.siva.app.core.LocalLang
 import kz.siva.app.core.tr
+import kz.siva.app.ui.Routes
 import kz.siva.app.logic.AlmatyDate
 import kz.siva.app.net.Api
 import kz.siva.app.net.ApiException
@@ -63,7 +64,7 @@ fun LostFoundScreen(nav: NavController, vm: LostFoundViewModel = koinViewModel()
     val kind by vm.kind.collectAsStateWithLifecycle()
     val lang = LocalLang.current
     val platform = LocalPlatform.current
-    val web = LocalAppEnv.current.prodApi
+    val tr0 = tr("Жоғалған заттар", "Бюро находок", "Lost & found")
     LaunchedEffect(kind) { vm.load() }
     Column(Modifier.fillMaxSize()) {
         TopBar(tr("Жоғалған заттар", "Бюро находок", "Lost & found"), onBack = { nav.popBackStack() })
@@ -81,9 +82,9 @@ fun LostFoundScreen(nav: NavController, vm: LostFoundViewModel = koinViewModel()
                 RowItem(p.title, sub = listOf(if (p.kind == "found") lang.t("Табылды", "Найдено", "Found") else lang.t("Жоғалды", "Потеряно", "Lost"),
                     listOf(p.building, p.room).filter { it.isNotBlank() }.joinToString(", "),
                     runCatching { AlmatyDate.fDate(kotlinx.datetime.LocalDate.parse(p.happenedOn), lang) }.getOrDefault(p.happenedOn), p.desc).filter { it.isNotBlank() }.joinToString(" · "),
-                    icon = SivaIcons.Lostfound, tone = if (p.kind == "found") 2 else 1, onClick = { platform.openUrl("$web/lostfound") })
+                    icon = SivaIcons.Lostfound, tone = if (p.kind == "found") 2 else 1, onClick = { nav.navigate(Routes.web("/lostfound", tr0)) })
             }
-            item { SButton(tr("Хабарландыру беру (сайтта)", "Подать объявление (на сайте)", "Post on the website"), { platform.openUrl("$web/lostfound") }, kind = BtnKind.Ghost, icon = SivaIcons.Ext) }
+            item { SButton(tr("Хабарландыру беру", "Подать объявление", "Post a notice"), { nav.navigate(Routes.web("/lostfound", tr0)) }, kind = BtnKind.Ghost, icon = SivaIcons.Plus) }
         }
     }
 }

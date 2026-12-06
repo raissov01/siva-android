@@ -12,6 +12,7 @@ import kz.siva.app.data.SivaDb
 import kz.siva.app.net.Api
 import kz.siva.app.net.ApiEnv
 import kz.siva.app.ui.RootViewModel
+import kz.siva.app.ui.CatalogViewModel
 import kz.siva.app.ui.screens.AccountViewModel
 import kz.siva.app.ui.screens.CalendarViewModel
 import kz.siva.app.ui.screens.DetailViewModel
@@ -58,6 +59,7 @@ val appModule = module {
     single { kz.siva.app.services.PrintRepository(get()) }
 
     viewModelOf(::RootViewModel)
+    viewModelOf(::CatalogViewModel)
     viewModelOf(::OnboardingViewModel)
     viewModelOf(::HomeViewModel)
     viewModelOf(::SectionsViewModel)

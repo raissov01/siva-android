@@ -16,6 +16,7 @@ import kz.siva.app.core.tr
 import kz.siva.app.platform.LocalAppEnv
 import kz.siva.app.platform.LocalPlatform
 import kz.siva.app.ui.Routes
+import kz.siva.app.ui.openView
 import kz.siva.app.ui.components.RowItem
 import kz.siva.app.ui.components.TopBar
 import kz.siva.app.ui.icons.SivaIcons
@@ -24,8 +25,7 @@ import kz.siva.app.ui.theme.Siva
 /** «Қызметтер»: campus services. Native screens where built; the rest open the same page on the website. */
 @Composable
 fun ServicesScreen(nav: NavController) {
-    val platform = LocalPlatform.current
-    val web = LocalAppEnv.current.prodApi
+    val qa = tr("Сұрақ-жауап", "Вопросы и ответы", "Q&A")
     Column(Modifier.fillMaxSize()) {
         TopBar(tr("Қызметтер", "Сервисы", "Services"), onBack = { nav.popBackStack() })
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -39,9 +39,7 @@ fun ServicesScreen(nav: NavController) {
             item { RowItem(tr("Клубтар", "Клубы", "Clubs"), icon = SivaIcons.Users, tone = 4, onClick = { nav.navigate(Routes.CLUBS) }, modifier = Modifier.testTag("svc-clubs")) }
             item { RowItem(tr("Кампус картасы", "Карта кампуса", "Campus map"), icon = SivaIcons.Map, tone = 2, onClick = { nav.navigate(Routes.MAP) }, modifier = Modifier.testTag("svc-map")) }
             item { RowItem(tr("Жоғалған заттар", "Бюро находок", "Lost & found"), icon = SivaIcons.Lostfound, tone = 0, onClick = { nav.navigate(Routes.LOSTFOUND) }) }
-            item { RowItem(tr("Сұрақ-жауап", "Вопросы и ответы", "Q&A"), icon = SivaIcons.Qa, tone = 4, onClick = { platform.openUrl("$web/qa") }) }
-            item { Text(tr("Белгісі жоқтары әзірге сайтта ашылады.", "Остальные пока открываются на сайте.", "The others open on the website for now."),
-                style = MaterialTheme.typography.bodySmall, color = Siva.c.muted) }
+            item { RowItem(tr("Сұрақ-жауап", "Вопросы и ответы", "Q&A"), icon = SivaIcons.Qa, tone = 4, onClick = { nav.openView("qa", qa) }) }
         }
     }
 }

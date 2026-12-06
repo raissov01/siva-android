@@ -90,6 +90,7 @@ import kz.siva.app.ui.components.SButton
 import kz.siva.app.ui.components.SField
 import kz.siva.app.ui.components.HmField
 import kz.siva.app.ui.components.SIcon
+import kz.siva.app.ui.components.TopBar
 import kz.siva.app.ui.components.iconOf
 import kz.siva.app.ui.icons.SivaIcons
 import kz.siva.app.ui.theme.Radii
@@ -127,8 +128,7 @@ fun CalendarScreen(nav: NavController, vm: CalendarViewModel = koinViewModel()) 
     var adding by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Күнтізбе", "Календарь", "Calendar"), style = MaterialTheme.typography.headlineSmall, color = c.text, modifier = Modifier.weight(1f))
+        TopBar(tr("Күнтізбе", "Календарь", "Calendar"), onBack = { nav.popBackStack() }) {
             IconButton(onClick = { nav.navigate(Routes.TIMETABLE) }) { SIcon(SivaIcons.Timetable, tint = c.muted, contentDescription = tr("Сабақ кестесі", "Расписание", "Timetable")) }
             IconButton(onClick = { adding = true }, modifier = Modifier.testTag("cal-add")) { SIcon(SivaIcons.Plus, contentDescription = tr("Қосу", "Добавить", "Add")) }
         }

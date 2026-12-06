@@ -56,6 +56,7 @@ import kz.siva.app.ui.components.SButton
 import kz.siva.app.ui.components.SCard
 import kz.siva.app.ui.components.IconTile
 import kz.siva.app.ui.icons.SivaIcons
+import kz.siva.app.ui.components.TopBar
 import kz.siva.app.ui.theme.Siva
 
 data class InboxUi(
@@ -152,8 +153,7 @@ fun InboxScreen(nav: NavController, vm: InboxViewModel = koinViewModel()) {
     val platform = LocalPlatform.current
     LaunchedEffect(signedIn) { if (signedIn) vm.load() }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Хабарлар", "Уведомления", "Inbox"), style = MaterialTheme.typography.headlineSmall, color = c.text, modifier = Modifier.weight(1f))
+        TopBar(tr("Хабарлар", "Уведомления", "Inbox"), onBack = { nav.popBackStack() }) {
             if (signedIn && ui.unread > 0) LinkButton(tr("Бәрін оқылды деу", "Прочитать все", "Mark all read"), { vm.markAll() }, Modifier.testTag("mark-all"))
         }
         if (!signedIn) {

@@ -61,6 +61,16 @@ import kotlinx.coroutines.launch
 import kz.siva.app.core.LocalLang
 import kz.siva.app.core.Prefs
 import kz.siva.app.core.tr
+import kz.siva.app.core.lt
+import kz.siva.app.logic.Nav
+import kz.siva.app.ui.components.iconOf
+import kz.siva.app.ui.web.WebScreen
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kz.siva.app.data.AccountRepository
 import kz.siva.app.data.ContentRepository
 import kz.siva.app.ui.components.SIcon
@@ -88,9 +98,16 @@ class RootViewModel(
 ) : ViewModel() {
     val unread = account.me.map { it?.inboxUnread ?: 0 }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     val needsConsent = account.me.map { it?.needsConsent == true }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    /** the avatar's letter: the account name, else the onboarding name */
+    val initial = combine(account.me, settings.state) { me, s -> (me?.user?.name?.takeIf { it.isNotBlank() } ?: s.name).trim().take(1).uppercase() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
     fun start() {
         content.refreshQuietly()
+        // signed in or out (also inside a web page, whose session is written back to the token store): reload /api/me
+        viewModelScope.launch {
+            account.signedIn.drop(1).distinctUntilChanged().collect { runCatching { account.refreshMe() } }
+        }
         viewModelScope.launch { if (account.signedIn.value) runCatching { account.refreshMe() } }
     }
 }
@@ -125,6 +142,14 @@ object Routes {
     const val CAFE = "cafe"
     const val CAFE_MENU = "cafe/menu/{id}"
     const val CAFE_ORDER = "cafe/order/{id}"
+    const val LEARN = "learn"
+    const val AI = "ai"
+    const val ALL = "all"
+    const val SEARCH = "search?q={q}"
+    const val WEB = "web?p={p}&t={t}"
+
+    fun search(q: String = "") = "search?q=" + urlEncode(q)
+    fun web(path: String, title: String = "") = webRoute(path, title)
 
     fun cafeMenu(id: Long) = "cafe/menu/$id"
     fun cafeOrder(id: Long) = "cafe/order/$id"
@@ -133,15 +158,8 @@ object Routes {
     fun detail(ref: String) = "detail/" + urlEncode(ref)
 }
 
-private data class TabDef(val route: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val kk: String, val ru: String, val en: String)
-
-private val TABS = listOf(
-    TabDef(Routes.HOME, SivaIcons.Home, "Басты", "Главная", "Home"),
-    TabDef(Routes.SECTIONS, SivaIcons.Dashboard, "Бөлімдер", "Разделы", "Sections"),
-    TabDef(Routes.CALENDAR, SivaIcons.Calendar, "Күнтізбе", "Календарь", "Calendar"),
-    TabDef(Routes.INBOX, SivaIcons.Bell, "Хабарлар", "Уведомления", "Inbox"),
-    TabDef(Routes.PROFILE, SivaIcons.User, "Профиль", "Профиль", "Profile"),
-)
+/** the four tabs (lib/nav.ts TABS) and their root routes; «ЖИ» is the emphasised one */
+private val TAB_ROUTES = mapOf("home" to Routes.HOME, "learn" to Routes.LEARN, "ai" to Routes.AI, "all" to Routes.ALL)
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -154,12 +172,25 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
             val entry by nav.currentBackStackEntryAsState()
             val route = entry?.destination?.route
             val unread by vm.unread.collectAsStateWithLifecycle()
+            val initial by vm.initial.collectAsStateWithLifecycle()
+            val tabId = TAB_ROUTES.entries.firstOrNull { it.value == route }?.key
             Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.background(Siva.c.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 Box(Modifier.weight(1f).statusBarsPadding()) {
                     val start = remember { if (s.onboarded) Routes.HOME else Routes.ONBOARDING }
+                    val header: @Composable (String) -> Unit = { id ->
+                        val t = Nav.TABS.first { it.id == id }
+                        RootHeader(lt(t.label), nav, unread, initial)
+                    }
                     NavHost(nav, startDestination = start) {
                         composable(Routes.ONBOARDING) { OnboardingScreen(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } }) }
-                        composable(Routes.HOME) { HomeScreen(nav) }
+                        composable(Routes.HOME) { Column { header("home"); HomeScreen(nav) } }
+                        composable(Routes.LEARN) { Column { header("learn"); LearnScreen(nav) } }
+                        composable(Routes.AI) { WebScreen("/ai", header = { header("ai") }) }
+                        composable(Routes.ALL) { Column { header("all"); AllScreen(nav) } }
+                        composable(Routes.SEARCH, arguments = listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { e -> SearchScreen(nav, urlDecode(e.arguments?.getString("q").orEmpty())) }
+                        composable(Routes.WEB, arguments = listOf(navArgument("p") { type = NavType.StringType; defaultValue = "/" }, navArgument("t") { type = NavType.StringType; defaultValue = "" })) { e ->
+                            WebScreen(urlDecode(e.arguments?.getString("p") ?: "/"), urlDecode(e.arguments?.getString("t").orEmpty()), onBack = { nav.popBackStack() })
+                        }
                         composable(Routes.SECTIONS, arguments = listOf(navArgument("s") { type = NavType.StringType; defaultValue = "" }, navArgument("t") { type = NavType.StringType; defaultValue = "" })) { e -> SectionsScreen(nav, e.arguments?.getString("s").orEmpty(), e.arguments?.getString("t").orEmpty()) }
                         composable(Routes.CALENDAR) { CalendarScreen(nav) }
                         composable(Routes.INBOX) { InboxScreen(nav) }
@@ -186,42 +217,39 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
                         composable(Routes.CAFE_ORDER) { e -> kz.siva.app.services.CafeOrderScreen(nav, e.arguments?.getString("id")?.toLongOrNull() ?: 0) }
                     }
                 }
-                if (TABS.any { it.route == route }) BottomBar(nav, route, unread)
+                if (tabId != null) BottomBar(nav, tabId)
             }
         }
     }
 }
 
+/** the phone tab bar: Бүгін · Оқу · ЖИ · Барлығы, «ЖИ» as a filled round button (globals.css .tab-ai .pill) */
 @Composable
-private fun BottomBar(nav: NavHostController, route: String?, unread: Int) {
+private fun BottomBar(nav: NavHostController, current: String) {
     val c = Siva.c
     Column(Modifier.fillMaxWidth().background(c.surface)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp), horizontalArrangement = Arrangement.SpaceAround) {
-            for (t in TABS) {
-                val sel = route == t.route
-                val label = tr(t.kk, t.ru, t.en)
+            for (t in Nav.TABS) {
+                val sel = current == t.id
+                val label = lt(t.label)
+                val ai = t.id == "ai"
                 Column(
-                    Modifier.weight(1f).fillMaxSize().clickable(role = Role.Tab) {
-                        if (!sel) nav.navigate(if (t.route == Routes.SECTIONS) Routes.sections() else t.route) {
-                            popUpTo(Routes.HOME) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }.semantics { contentDescription = label },
+                    Modifier.weight(1f).fillMaxSize().clickable(role = Role.Tab) { if (!sel) nav.openTab(t.id) }
+                        .semantics { contentDescription = label; selected = sel }.testTag("tab-" + t.id),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Box {
-                        Box(Modifier.clip(RoundedCornerShape(999.dp)).background(if (sel) c.primarySoft else c.surface).padding(horizontal = 16.dp, vertical = 4.dp)) {
-                            SIcon(t.icon, tint = if (sel) c.primary else c.muted, size = 22.dp)
+                    if (ai) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(if (sel) c.primaryPress else c.primary), contentAlignment = Alignment.Center) {
+                            SIcon(iconOf(t.icon), tint = c.onPrimary, size = 22.dp)
                         }
-                        if (t.route == Routes.INBOX && unread > 0) {
-                            Box(Modifier.align(Alignment.TopEnd).offset(x = (-6).dp, y = (-2).dp).clip(RoundedCornerShape(999.dp)).background(c.danger).padding(horizontal = 5.dp)) {
-                                Text(if (unread > 9) "9+" else unread.toString(), color = c.onPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            }
+                    } else {
+                        Box(Modifier.clip(RoundedCornerShape(999.dp)).background(if (sel) c.primarySoft else c.surface).padding(horizontal = 16.dp, vertical = 4.dp)) {
+                            SIcon(iconOf(t.icon), tint = if (sel) c.primary else c.muted, size = 22.dp)
                         }
                     }
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = if (sel) c.primary else c.muted, maxLines = 1)
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = if (sel) c.primary else c.muted, maxLines = 1,
+                        fontWeight = if (ai) FontWeight.Bold else null)
                 }
             }
         }

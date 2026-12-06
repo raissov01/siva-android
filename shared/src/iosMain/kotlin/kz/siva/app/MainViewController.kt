@@ -1,6 +1,16 @@
 package kz.siva.app
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.uikit.LocalUIViewController
 import androidx.compose.ui.window.ComposeUIViewController
+import org.koin.compose.koinInject
+import platform.UIKit.UIApplication
+import platform.UIKit.UIUserInterfaceStyleDark
+import platform.UIKit.UIUserInterfaceStyleLight
+import platform.UIKit.UIUserInterfaceStyleUnspecified
 import kotlin.experimental.ExperimentalNativeApi
 import kz.siva.app.core.Lang
 import kz.siva.app.core.Prefs
@@ -37,7 +47,25 @@ fun MainViewController(): UIViewController {
         }
         started = true
     }
-    return ComposeUIViewController { AppRoot(startRoute = launchRoute) }
+    return ComposeUIViewController {
+        AppRoot(startRoute = launchRoute)
+        SystemAppearance()
+    }
+}
+
+/**
+ * The app's own theme (Settings: light / dark / system) as the window's interface style, so what UIKit draws follows
+ * it too: the status bar text (dark text on the dark theme otherwise), the JS alert panels, the share sheet.
+ */
+@Composable
+private fun SystemAppearance() {
+    val prefs = koinInject<Prefs>()
+    val theme by prefs.state.collectAsState()
+    val vc = LocalUIViewController.current
+    LaunchedEffect(theme.theme) {
+        val style = when (theme.theme) { "dark" -> UIUserInterfaceStyleDark; "light" -> UIUserInterfaceStyleLight; else -> UIUserInterfaceStyleUnspecified }
+        (vc.view.window ?: UIApplication.sharedApplication.keyWindow)?.overrideUserInterfaceStyle = style
+    }
 }
 
 /**

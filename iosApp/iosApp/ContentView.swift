@@ -12,7 +12,9 @@ struct ComposeView: UIViewControllerRepresentable {
 
 struct ContentView: View {
     var body: some View {
+        // edge to edge: Compose pads the status bar, home indicator and keyboard itself (WindowInsets in AppRoot and
+        // the screens); inside the safe area the bars' strips would stay the window's own colour
         ComposeView()
-            .ignoresSafeArea(.keyboard)
+            .ignoresSafeArea()
     }
 }

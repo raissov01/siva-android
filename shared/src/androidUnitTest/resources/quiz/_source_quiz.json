@@ -1,0 +1,13 @@
+{"title":"Биология: жасуша","description":"Барлық сұрақ түрлері","subject":"Биология","visibility":"public","isDraft":false,"timePerQuestion":30,"shuffle":true,"version":0,
+"questions":[
+{"type":"mcq","prompt":"2+2?","options":["3","4","5"],"correctIndex":1,"explanation":"Қосу"},
+{"type":"mcq_multi","prompt":"Жай сандар?","options":["2","4","5","9"],"correctIndexes":[0,2]},
+{"type":"true_false","prompt":"Жер — ғаламшар","correctBool":true,"timeLimit":20},
+{"type":"fill_blank","prompt":"H2O — бұл ...","answers":["су","water"]},
+{"type":"reorder","prompt":"Ретімен қойыңыз","items":["бір","екі","үш"]},
+{"type":"matching","prompt":"Сәйкестендіріңіз","pairs":[{"left":"Астана","right":"Қазақстан"},{"left":"Париж","right":"Франция"}]},
+{"type":"categorization","prompt":"Топтарға бөліңіз","pairs":[{"left":"алма","right":"жеміс"},{"left":"сәбіз","right":"көкөніс"},{"left":"алмұрт","right":"жеміс"}]},
+{"type":"dropdown","prompt":"Ең үлкен?","options":["1","10","100"],"correctIndex":2},
+{"type":"poll","prompt":"Ұнады ма?","options":["иә","жоқ"]},
+{"type":"comprehension","prompt":"Мәтінді оқыңыз","passage":"Күн — жұлдыз. Ай — серік.","subQuestions":[{"id":"s1","type":"mcq","prompt":"Күн деген не?","options":["жұлдыз","ғаламшар"],"correctIndex":0},{"id":"s2","type":"true_false","prompt":"Ай — серік","correctBool":true},{"id":"s3","type":"fill_blank","prompt":"Күн — ...","answers":["жұлдыз"]}]}
+]}

@@ -1,0 +1,207 @@
+[
+ {
+  "data": {
+   "code": "844233",
+   "index": 0,
+   "role": "player",
+   "status": "lobby",
+   "title": "Биология: жасуша",
+   "total": 12,
+   "you": {
+    "answered": false,
+    "game": {
+     "double": false,
+     "hidden": null,
+     "score": 0,
+     "shield": false,
+     "streak": 0,
+     "used": []
+    },
+    "id": "ySEcQecKLT",
+    "nickname": "Айгерім",
+    "rank": 1,
+    "score": 0
+   }
+  },
+  "type": "hello"
+ },
+ {
+  "data": {
+   "count": 1,
+   "max": 100,
+   "players": [
+    {
+     "id": "ySEcQecKLT",
+     "nickname": "Айгерім",
+     "online": true
+    }
+   ]
+  },
+  "type": "lobby"
+ },
+ {
+  "data": {
+   "deadline": 1796559109338,
+   "index": 0,
+   "question": {
+    "id": 1,
+    "position": 1,
+    "type": "mcq",
+    "prompt": "2+2?",
+    "timeLimit": 30,
+    "options": [
+     "3",
+     "4",
+     "5"
+    ]
+   },
+   "serverTime": 1796559079338,
+   "timeLimitMs": 30000,
+   "total": 12
+  },
+  "type": "question"
+ },
+ {
+  "data": {
+   "index": 0
+  },
+  "type": "answer_ack"
+ },
+ {
+  "data": {
+   "correct": 1,
+   "explanation": "Қосу",
+   "index": 0,
+   "last": false,
+   "leaderboard": [
+    {
+     "rank": 1,
+     "id": "ySEcQecKLT",
+     "nickname": "Айгерім",
+     "score": 992,
+     "correct": 1
+    }
+   ],
+   "you": {
+    "answered": true,
+    "credit": 1,
+    "game": {
+     "double": false,
+     "hidden": null,
+     "score": 992,
+     "shield": false,
+     "streak": 1,
+     "used": []
+    },
+    "isCorrect": true,
+    "points": 992,
+    "rank": 1,
+    "score": 992,
+    "streak": 1
+   }
+  },
+  "type": "reveal"
+ },
+ {
+  "data": {
+   "index": 0,
+   "reason": "late"
+  },
+  "type": "answer_rejected"
+ },
+ {
+  "data": {
+   "deadline": 1796559110444,
+   "index": 1,
+   "question": {
+    "id": 2,
+    "position": 2,
+    "type": "mcq_multi",
+    "prompt": "Жай сандар?",
+    "timeLimit": 30,
+    "options": [
+     "2",
+     "4",
+     "5",
+     "9"
+    ],
+    "multi": true
+   },
+   "serverTime": 1796559080444,
+   "timeLimitMs": 30000,
+   "total": 12
+  },
+  "type": "question"
+ },
+ {
+  "data": {
+   "correct": [
+    0,
+    2
+   ],
+   "explanation": "",
+   "index": 1,
+   "last": false,
+   "leaderboard": [
+    {
+     "rank": 1,
+     "id": "ySEcQecKLT",
+     "nickname": "Айгерім",
+     "score": 992,
+     "correct": 1
+    }
+   ],
+   "you": {
+    "answered": false,
+    "credit": 0,
+    "game": {
+     "double": false,
+     "hidden": null,
+     "score": 992,
+     "shield": false,
+     "streak": 0,
+     "used": []
+    },
+    "isCorrect": false,
+    "points": 0,
+    "rank": 1,
+    "score": 992,
+    "streak": 0
+   }
+  },
+  "type": "reveal"
+ },
+ {
+  "data": {
+   "index": 1,
+   "reason": "late"
+  },
+  "type": "answer_rejected"
+ },
+ {
+  "data": {
+   "leaderboard": [
+    {
+     "rank": 1,
+     "id": "ySEcQecKLT",
+     "nickname": "Айгерім",
+     "score": 992,
+     "correct": 1
+    }
+   ],
+   "reason": "host",
+   "you": {
+    "correct": 1,
+    "rank": 1,
+    "score": 992
+   }
+  },
+  "type": "ended"
+ },
+ {
+  "data": {
+   "serverTime": 1796559082156
+  },
+  "type": "pong"
+ }
+]

@@ -1,6 +1,5 @@
 package kz.siva.app.platform
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -24,7 +23,8 @@ import kz.siva.app.net.TokenStore
 import org.koin.dsl.module
 
 class AndroidPlatformActions(private val ctx: Context) : PlatformActions {
-    private fun start(i: Intent): Boolean = try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: ActivityNotFoundException) { false }
+    /** false when nothing can take the intent, or the system refuses it (FileUriExposedException for file://, SecurityException) */
+    private fun start(i: Intent): Boolean = try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) { false }
 
     override fun openUrl(url: String) {
         if (!start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))) Toast.makeText(ctx, url, Toast.LENGTH_LONG).show()

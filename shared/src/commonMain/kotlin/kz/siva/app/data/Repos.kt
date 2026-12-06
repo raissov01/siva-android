@@ -52,7 +52,7 @@ class ContentRepository(private val api: Api, private val cache: CacheDao) : Con
     init {
         scope.launch {
             cache.get(KEY)?.let { b -> runCatching { Content.parse(b.json) }.getOrNull()?.let { if (_content.value.source == "loading") { _content.value = it; fetchedAt = b.at } } }
-            cache.get(KEY_CONFIG)?.let { b -> runCatching { ApiJson.decodeFromString(AppConfig.serializer(), b.json) }.getOrNull()?.let { _config.value = it } }
+            cache.get(KEY_CONFIG)?.let { b -> runCatching { AppConfig.parse(b.json) }.getOrNull()?.let { _config.value = it } }
         }
     }
 
@@ -68,7 +68,7 @@ class ContentRepository(private val api: Api, private val cache: CacheDao) : Con
                 _error.value = null
                 runCatching {
                     val cfg = api.get("/api/config")
-                    _config.value = ApiJson.decodeFromString(AppConfig.serializer(), cfg)
+                    _config.value = AppConfig.parse(cfg)
                     cache.put(CacheBlob(KEY_CONFIG, cfg, fetchedAt))
                 }
             } catch (e: ApiException) {

@@ -7,6 +7,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
 /** API JSON: unknown keys ignored, nulls where a default is expected read as the default. Feed records come from AI,
@@ -123,11 +125,25 @@ data class Content(
 @Serializable data class InboxPage(val items: List<InboxItem> = emptyList(), val unread: Int = 0, val nextBefore: Long? = null)
 @Serializable data class InboxReadResp(val ok: Boolean = false, val marked: Int = 0, val unread: Int = 0)
 
-@Serializable data class AppConfig(
+/** GET /api/config. [features] holds every FEATURE_* switch the server sends (the catalog reads them by name); a switch
+    this app does not know is kept, a value that is not a boolean is dropped, never failing the whole config. */
+data class AppConfig(
     val botUsername: String = "", val emailAuth: Boolean = false, val features: Map<String, Boolean> = emptyMap(),
     val reportUrl: String = "",
+    /** the server offers the Platonus link (lib/config.ts platonusConnect) */
+    val platonusConnect: Boolean = false,
 ) {
     fun on(f: String) = features[f] == true
+
+    companion object {
+        fun parse(body: String): AppConfig {
+            val root = ApiJson.parseToJsonElement(body) as? JsonObject ?: error("unexpected shape")
+            fun str(k: String) = (root[k] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: ""
+            fun bool(k: String) = (root[k] as? JsonPrimitive)?.booleanOrNull ?: false
+            val f = (root["features"] as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.booleanOrNull?.let { k to it } }.toMap()
+            return AppConfig(str("botUsername"), bool("emailAuth"), f, str("reportUrl"), bool("platonusConnect"))
+        }
+    }
 }
 
 @Serializable internal data class ErrorBody(val error: ErrorInfo? = null)

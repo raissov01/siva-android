@@ -102,12 +102,18 @@ import kz.siva.app.ui.screens.Toggle as PrintToggle
 @Serializable private data class JobResp(val job: PrintJob = PrintJob())
 @Serializable private data class JobsResp(val jobs: List<PrintJob> = emptyList())
 
-/** a file the student picked on the phone (SAF on Android, UIDocumentPicker on iOS) */
-class PickedFile(val name: String, val mime: String, val bytes: ByteArray)
+/**
+ * A file the student picked on the phone (SAF on Android, UIDocumentPicker on iOS). [tooLarge]: the file is bigger than
+ * the picker's limit; then [bytes] holds only its first limit + 1 bytes (never the whole file), enough for a size check.
+ */
+class PickedFile(val name: String, val mime: String, val bytes: ByteArray, val tooLarge: Boolean = false)
 
-/** returns a launcher; the callback gets null when the student cancels */
+/** what a picker reads at most when the caller names no limit (the print uploads; the server caps them lower) */
+const val PICK_MAX_BYTES = 20 * 1024 * 1024
+
+/** returns a launcher; the callback gets null when the student cancels. At most [maxBytes] + 1 bytes are read, off the main thread. */
 @Composable
-expect fun rememberFilePicker(mimes: List<String>, onPicked: (PickedFile?) -> Unit): () -> Unit
+expect fun rememberFilePicker(mimes: List<String>, maxBytes: Int = PICK_MAX_BYTES, onPicked: (PickedFile?) -> Unit): () -> Unit
 
 /** the pickup QR (the operator scans it); on iOS phase 3 */
 @Composable
@@ -167,7 +173,11 @@ class PrintViewModel(private val repo: PrintRepository, private val account: Acc
         _ui.value = _ui.value.copy(shops = repo.shops(), jobs = if (account.signedIn.value) runCatching { repo.mine() }.getOrDefault(emptyList()) else emptyList())
     }
     fun loadCatalog(id: Long) = act { if (_ui.value.catalog?.shop?.id != id) _ui.value = _ui.value.copy(upload = null, quote = null); _ui.value = _ui.value.copy(catalog = repo.catalog(id)) }
-    fun upload(f: PickedFile) = act { _ui.value = _ui.value.copy(upload = repo.upload(f), quote = null) }
+    /** [tooLarge]: the message for a file over the picker's limit (only its first bytes were read: nothing is sent) */
+    fun upload(f: PickedFile, tooLarge: String = "") = act {
+        if (f.tooLarge) throw ApiException(413, "too_large", tooLarge)
+        _ui.value = _ui.value.copy(upload = repo.upload(f), quote = null)
+    }
     fun printService(): PrintService? = _ui.value.catalog?.services?.filter { it.kind == "print" && it.active && it.online }?.minByOrNull { it.sort }
     fun quote(o: FileOpts) {
         val c = _ui.value.catalog ?: return; val up = _ui.value.upload ?: return; val s = printService() ?: return
@@ -235,7 +245,8 @@ fun PrintNewScreen(nav: NavController, shopId: Long, vm: PrintViewModel = koinVi
     var note by remember { mutableStateOf("") }
     val mimes = listOf("application/pdf", "image/jpeg", "image/png", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.presentationml.presentation")
-    val pick = rememberFilePicker(mimes) { f -> if (f != null) vm.upload(f) }
+    val tooLarge = tr("Файл тым үлкен (${PICK_MAX_BYTES / 1024 / 1024} МБ дейін).", "Файл слишком большой (до ${PICK_MAX_BYTES / 1024 / 1024} МБ).", "The file is too large (up to ${PICK_MAX_BYTES / 1024 / 1024} MB).")
+    val pick = rememberFilePicker(mimes) { f -> if (f != null) vm.upload(f, tooLarge) }
     val cat = ui.catalog?.takeIf { it.shop.id == shopId }
     LaunchedEffect(ui.upload, o) { if (ui.upload != null) vm.quote(o) }
     Column(Modifier.fillMaxSize()) {

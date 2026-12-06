@@ -233,7 +233,7 @@ fun ComposerSheet(ui: ComposerUi, topics: List<SocialTopic>, onDismiss: () -> Un
                   onUpload: (ByteArray, String, String) -> Unit, onRemovePic: (String) -> Unit, onSubmit: () -> Unit) {
     val lang = LocalLang.current
     val c = Siva.c
-    val picker = rememberFilePicker(listOf("image/jpeg", "image/png", "image/webp")) { f -> if (f != null) onUpload(f.bytes, f.name, mimeOf(f.name, f.mime)) }
+    val picker = rememberFilePicker(listOf("image/jpeg", "image/png", "image/webp"), maxBytes = SocialRules.imageBytes) { f -> if (f != null) onUpload(f.bytes, f.name, mimeOf(f.name, f.mime)) }
     SocialSheet(onDismiss) {
         if (ui.pending) {
             Head(lang.t("Жазба модерацияда", "Запись на модерации", "The post is in moderation"))

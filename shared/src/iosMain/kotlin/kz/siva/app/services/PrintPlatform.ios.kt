@@ -21,7 +21,7 @@ private var keepDelegate: NSObject? = null
 /** UIDocumentPicker (review-compiled: first real build on a Mac, docs/IOS-ON-MAC.md) */
 @OptIn(ExperimentalForeignApi::class)
 @Composable
-actual fun rememberFilePicker(mimes: List<String>, onPicked: (PickedFile?) -> Unit): () -> Unit = {
+actual fun rememberFilePicker(mimes: List<String>, maxBytes: Int, onPicked: (PickedFile?) -> Unit): () -> Unit = {
     val delegate = object : NSObject(), UIDocumentPickerDelegateProtocol {
         override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
             val url = didPickDocumentsAtURLs.firstOrNull() as? NSURL

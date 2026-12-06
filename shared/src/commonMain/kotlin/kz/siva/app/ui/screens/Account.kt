@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -206,6 +207,10 @@ fun ProfileScreen(nav: NavController, field: String = "", vm: AccountViewModel =
     val user = me?.user
     val accountReady = signedIn && me?.needsConsent == false
     var university by remember(user?.university) { mutableStateOf(user?.university.orEmpty()) }
+    // the university row sits at the bottom of a long form: after a pick the save button is brought on screen
+    val saveInView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    var picked by remember { mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(picked) { if (picked > 0) saveInView.bringIntoView() }
     Column(Modifier.fillMaxSize()) {
     TopBar(tr("Профиль", "Профиль", "Profile"), onBack = { nav.popBackStack() })
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -254,7 +259,7 @@ fun ProfileScreen(nav: NavController, field: String = "", vm: AccountViewModel =
                     SButton(tr("Сақтау", "Сохранить", "Save"), {
                         vm.saveProfile(name, spec, course, city, university.takeIf { accountReady && it != user?.university.orEmpty() })
                         editing = false
-                    }, Modifier.fillMaxWidth().testTag("profile-save"))
+                    }, Modifier.fillMaxWidth().bringIntoViewRequester(saveInView).testTag("profile-save"))
                 }
             }
         }
@@ -269,7 +274,7 @@ fun ProfileScreen(nav: NavController, field: String = "", vm: AccountViewModel =
         // the «Профиль» category of the catalog (the site's «Мен» page): saved, inbox, settings open natively, the rest on the site
         item { kz.siva.app.ui.ProfileHubRows(nav, navCtx) }
     }    }
-    if (picking && editing && accountReady) UniversityPicker(university, onPick = { university = it; picking = false }, onDismiss = { picking = false })
+    if (picking && editing && accountReady) UniversityPicker(university, onPick = { university = it; picking = false; picked++ }, onDismiss = { picking = false })
 }
 
 /** a read-only field that opens a picker (the site's <select>) */
@@ -292,13 +297,16 @@ private fun UniversityPicker(current: String, onPick: (String) -> Unit, onDismis
     var q by remember { mutableStateOf("") }
     val list = Universities.search(q)
     val extra = current.trim().takeIf { it.isNotEmpty() && !Universities.isUniversity(it) && q.isBlank() }
+    // a lazy list keeps its first visible row by key: after a search the cleared list would open past Seifullin
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    androidx.compose.runtime.LaunchedEffect(q) { listState.scrollToItem(0) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("Университет", "Университет", "University")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SField(q, { q = it }, tr("Іздеу", "Поиск", "Search"), modifier = Modifier.testTag("uni-search"))
-                LazyColumn(Modifier.fillMaxWidth().height(360.dp).testTag("uni-list")) {
+                LazyColumn(Modifier.fillMaxWidth().height(360.dp).testTag("uni-list"), state = listState) {
                     if (extra != null) item { UniRow(extra, "", extra == current) { onPick(extra) } }
                     items(list, key = { it.name }) { u -> UniRow(u.name, u.city, u.name == current) { onPick(u.name) } }
                     if (list.isEmpty()) item { Text(tr("Табылмады", "Не найдено", "Nothing found"), style = MaterialTheme.typography.bodyMedium, color = c.muted, modifier = Modifier.padding(8.dp)) }

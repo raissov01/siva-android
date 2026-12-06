@@ -8,9 +8,7 @@ import androidx.compose.ui.uikit.LocalUIViewController
 import androidx.compose.ui.window.ComposeUIViewController
 import org.koin.compose.koinInject
 import platform.UIKit.UIApplication
-import platform.UIKit.UIUserInterfaceStyleDark
-import platform.UIKit.UIUserInterfaceStyleLight
-import platform.UIKit.UIUserInterfaceStyleUnspecified
+import platform.UIKit.UIUserInterfaceStyle
 import kotlin.experimental.ExperimentalNativeApi
 import kz.siva.app.core.Lang
 import kz.siva.app.core.Prefs
@@ -63,7 +61,7 @@ private fun SystemAppearance() {
     val theme by prefs.state.collectAsState()
     val vc = LocalUIViewController.current
     LaunchedEffect(theme.theme) {
-        val style = when (theme.theme) { "dark" -> UIUserInterfaceStyleDark; "light" -> UIUserInterfaceStyleLight; else -> UIUserInterfaceStyleUnspecified }
+        val style = when (theme.theme) { "dark" -> UIUserInterfaceStyle.UIUserInterfaceStyleDark; "light" -> UIUserInterfaceStyle.UIUserInterfaceStyleLight; else -> UIUserInterfaceStyle.UIUserInterfaceStyleUnspecified }
         (vc.view.window ?: UIApplication.sharedApplication.keyWindow)?.overrideUserInterfaceStyle = style
     }
 }

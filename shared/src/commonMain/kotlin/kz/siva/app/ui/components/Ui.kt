@@ -235,7 +235,7 @@ fun SField(value: String, onChange: (String) -> Unit, label: String, modifier: M
            minLines: Int = 1, trailing: (@Composable () -> Unit)? = null, placeholder: String? = null, enabled: Boolean = true) {
     val c = Siva.c
     OutlinedTextField(
-        value = value, onValueChange = onChange, modifier = modifier.fillMaxWidth(), label = { Text(label) },
+        value = value, onValueChange = onChange, modifier = modifier.fillMaxWidth(), label = if (label.isEmpty()) null else ({ Text(label) }),
         singleLine = singleLine, minLines = minLines, keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         visualTransformation = visual, isError = error != null, trailingIcon = trailing, enabled = enabled,
         placeholder = placeholder?.let { { Text(it, color = c.muted) } },

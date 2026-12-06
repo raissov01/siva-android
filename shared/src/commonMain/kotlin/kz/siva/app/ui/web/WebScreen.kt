@@ -29,6 +29,7 @@ import kz.siva.app.core.LocalLang
 import kz.siva.app.core.Prefs
 import kz.siva.app.core.tr
 import kz.siva.app.net.Api
+import kz.siva.app.net.LText
 import kz.siva.app.net.TokenStore
 import kz.siva.app.platform.LocalPlatform
 import kz.siva.app.ui.components.BtnKind
@@ -424,6 +425,18 @@ object WebLinks {
         return "<!doctype html><meta charset=utf-8><script>" + prefsJs(lang, dark, profile, onboarded) + "location.replace('" + q + "');</script>"
     }
 
+    /**
+     * The title bar's text when neither the page (not loaded: an error, offline) nor the caller gave one: the menu
+     * label of the module the path belongs to, else a neutral «Сайт беті». Never an empty bar.
+     */
+    fun fallbackTitle(path: String): LText {
+        val p = path.substringBefore('?').substringBefore('#')
+        val view = kz.siva.app.logic.WebRoutes.viewOfPath(p)
+        val name = view?.substringBefore(':')?.substringBefore('?')
+        val m = view?.let { v -> kz.siva.app.logic.Nav.MODULES.firstOrNull { it.view == v } ?: kz.siva.app.logic.Nav.MODULES.firstOrNull { it.view == name } }
+        return m?.label ?: LText("Сайт беті", "Страница сайта", "Website page")
+    }
+
     /** the page title without the site suffix ("Кесте · SIVA" -> "Кесте"); "" for an address shown as the title */
     fun cleanTitle(t: String?): String = (t ?: "").substringBefore(" · SIVA").substringBefore(" | SIVA").substringBefore(" — SIVA").trim()
         .takeUnless { it.equals("SIVA", true) || it.startsWith("http") || ADDRESS_TITLE.matches(it) } ?: ""
@@ -478,7 +491,8 @@ fun WebScreen(
     PlatformBackHandler(enabled = state.canGoBack) { state.goBack() }
     Column(Modifier.fillMaxSize().background(Siva.c.bg).testTag("web")) {
         if (header != null) header()
-        else TopBar(state.title.ifBlank { title }, onBack = { if (!state.goBack()) onBack?.invoke() })
+        else TopBar(state.title.ifBlank { title }.ifBlank { lang.l(WebLinks.fallbackTitle(startPath)) },
+            onBack = { if (!state.goBack()) onBack?.invoke() })
         Box(Modifier.weight(1f).fillMaxWidth()) {
             PlatformWebView(state, session, appToken, holder, Modifier.fillMaxSize())
             if (state.loading && state.error == null) {

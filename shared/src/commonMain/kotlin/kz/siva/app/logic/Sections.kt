@@ -43,7 +43,8 @@ object Sections {
             Tab("wat", l("Work & Travel", "Work & Travel", "Work & Travel")),
         )),
         Section(SectionId.GRANTS, l("Гранттар мен стипендиялар", "Гранты и стипендии", "Grants and scholarships"), "award", listOf(
-            Tab("grants", l("Гранттар мен стипендиялар", "Гранты и стипендии", "Grants and scholarships")),
+            // the site repeats the section title here; the chip row under the section chips names it short (nav.ts short)
+            Tab("grants", l("Гранттар", "Гранты", "Grants")),
             Tab("mobility", l("Академиялық ұтқырлық", "Академическая мобильность", "Academic mobility")),
             Tab("exchange", l("Алмасу бағдарламалары", "Программы обмена", "Exchange programmes")),
         )),

@@ -337,7 +337,7 @@ fun AppRoot(startRoute: String? = null, vm: RootViewModel = koinViewModel()) {
                         composable(Routes.CLUBS) { kz.siva.app.services.ClubsScreen(nav) }
                         composable(Routes.CLUB) { e -> kz.siva.app.services.ClubScreen(nav, e.argString("id")?.toLongOrNull() ?: 0) }
                         composable(Routes.GRADES) { GradesScreen(onBack = back, onOpen = { r -> gradesLink(r)?.let { nav.navigate(it) } }, platonus = platonus) }
-                        composable(Routes.GPA) { GpaSimScreen(onBack = back) }
+                        composable(Routes.GPA) { GpaSimScreen(onBack = back, platonus = platonus) }
                         composable(Routes.SESSION_CALC) { SessionCalcScreen(onBack = back) }
                         composable(Routes.APPS) { kz.siva.app.services.ApplicationsScreen(nav) }
                         /* ---- study tools ---- */

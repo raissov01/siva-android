@@ -67,9 +67,20 @@ internal fun GradeInput(value: String, label: String, onCommit: (String) -> Unit
     )
 }
 
-/** a number typed as text, committed at once when it parses; '' = null; clamped to 0..max */
+/**
+ * A number typed as text, committed at once when it parses; '' = null; clamped to 0..max. [above]: the label sits over
+ * the field on one line (as on the site) instead of floating inside it, where half a row width wrapped it to two lines.
+ */
 @Composable
-private fun NumField(label: String, value: Double?, max: Double, decimal: Boolean, enabled: Boolean = true, placeholder: String? = null, modifier: Modifier = Modifier, onCommit: (Double?) -> Unit) {
+private fun NumField(label: String, value: Double?, max: Double, decimal: Boolean, enabled: Boolean = true, placeholder: String? = null, modifier: Modifier = Modifier, above: Boolean = false, onCommit: (Double?) -> Unit) {
+    if (above) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            androidx.compose.material3.Text(label, style = androidx.compose.material3.MaterialTheme.typography.labelMedium, color = Siva.c.muted,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            NumField("", value, max, decimal, enabled, placeholder, Modifier, false, onCommit)
+        }
+        return
+    }
     var draft by remember { mutableStateOf(value?.let { fmtScore(it) } ?: "") }
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(value) { if (!focused) draft = value?.let { fmtScore(it) } ?: "" }
@@ -87,7 +98,7 @@ private fun NumField(label: String, value: Double?, max: Double, decimal: Boolea
 }
 
 @Composable
-fun GpaSimScreen(onBack: () -> Unit, vm: GpaSimViewModel = koinViewModel()) {
+fun GpaSimScreen(onBack: () -> Unit, platonus: Boolean = true, vm: GpaSimViewModel = koinViewModel()) {
     val st by vm.state.collectAsStateWithLifecycle()
     val lang = LocalLang.current
     var toast by remember { mutableStateOf<String?>(null) }
@@ -197,9 +208,9 @@ fun GpaSimScreen(onBack: () -> Unit, vm: GpaSimViewModel = koinViewModel()) {
                     H3(tx("Мақсатты GPA", "Целевой GPA"))
                     Gap(4)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        NumField(tx("Мақсат", "Цель"), target, 4.0, true, modifier = Modifier.weight(1f)) { v -> vm.setTarget(v ?: 3.5) }
+                        NumField(tx("Мақсат", "Цель"), target, 4.0, true, modifier = Modifier.weight(1f), above = true) { v -> vm.setTarget(v ?: 3.5) }
                         if (planCr > 0) Column(Modifier.weight(1f)) { Eyebrow(tx("Қалған кредит", "Оставшиеся кредиты")); BigNum(fmtScore(planCr)); Muted(tx("осы сессиядағы пәндерден", "из предметов этой сессии")) }
-                        else NumField(tx("Алдағы кредиттер", "Предстоящие кредиты"), (if (st.ui.nextCr > 0) st.ui.nextCr else 15).toDouble(), 200.0, false, modifier = Modifier.weight(1f)) { v -> if (v != null && v > 0) vm.setNextCr(jsRound(v).toInt()) }
+                        else NumField(tx("Алдағы кредиттер", "Предстоящие кредиты"), (if (st.ui.nextCr > 0) st.ui.nextCr else 15).toDouble(), 200.0, false, modifier = Modifier.weight(1f), above = true) { v -> if (v != null && v > 0) vm.setNextCr(jsRound(v).toInt()) }
                     }
                     Gap(6)
                     val rem = fmtScore(remaining)
@@ -217,7 +228,7 @@ fun GpaSimScreen(onBack: () -> Unit, vm: GpaSimViewModel = koinViewModel()) {
                 }
             }
             item { RetakeCard(vm, sim, rt, rEff, lowest) }
-            item { ScaleCard() }
+            item { ScaleCard(platonus) }
         }
     }
 }
@@ -229,8 +240,8 @@ private fun StandingCard(vm: GpaSimViewModel, manual: GpaSim, sim: GpaSim, stand
         H3(tx("Қазіргі жағдай", "Текущее положение"))
         Gap(6)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            NumField(tx("Жиынтық GPA", "Накопительный GPA"), if (computed) standing.gpa else manual.gpa, 4.0, true, enabled = !computed, placeholder = plat.sim.gpa?.let { fix2(it) } ?: "3.25", modifier = Modifier.weight(1f)) { v -> vm.patchSim { it.copy(gpa = v) } }
-            NumField(tx("Жиналған кредит", "Набрано кредитов"), if (computed) standing.credits else manual.credits?.toDouble(), 1000.0, false, enabled = !computed, placeholder = (plat.sim.credits ?: 60).toString(), modifier = Modifier.weight(1f)) { v -> vm.patchSim { it.copy(credits = v?.let { x -> jsRound(x).toInt() }) } }
+            NumField(tx("Жиынтық GPA", "Накопительный GPA"), if (computed) standing.gpa else manual.gpa, 4.0, true, enabled = !computed, placeholder = plat.sim.gpa?.let { fix2(it) } ?: "3.25", modifier = Modifier.weight(1f), above = true) { v -> vm.patchSim { it.copy(gpa = v) } }
+            NumField(tx("Жиналған кредит", "Набрано кредитов"), if (computed) standing.credits else manual.credits?.toDouble(), 1000.0, false, enabled = !computed, placeholder = (plat.sim.credits ?: 60).toString(), modifier = Modifier.weight(1f), above = true) { v -> vm.patchSim { it.copy(credits = v?.let { x -> jsRound(x).toInt() }) } }
         }
         Muted(if (computed) tx("GPA мен кредит төмендегі өткен пәндерден есептелді.", "GPA и кредиты посчитаны из списка прошлых предметов ниже.")
         else if (fromPlat) tx("Бос өрістер Platonus транскриптінен алынды; өзіңіз жазсаңыз, сіздікі басым.", "Пустые поля взяты из транскрипта Platonus; то, что вы введёте, главнее.")
@@ -286,14 +297,15 @@ private fun RetakeCard(vm: GpaSimViewModel, sim: GpaSim, rt: Retake?, eff: Retak
     }
 }
 
+/** [platonus] false (the server offers none): no sentence promising grades from a connected Platonus */
 @Composable
-private fun ScaleCard() {
+private fun ScaleCard(platonus: Boolean) {
     SCard(modifier = Modifier.fillMaxWidth()) {
         H3(tx("Бағалау шкаласы", "Шкала оценок"))
         Gap(4)
         Row { Muted(tx("Әріп", "Буква"), Modifier.weight(1f)); Muted(tx("Балл", "Балл"), Modifier.weight(1f)); Muted("%") }
         for ((l, pts, pct) in GRADES) Row(Modifier.padding(vertical = 3.dp)) { Body(l, Modifier.weight(1f), bold = true); Body(fix2(pts), Modifier.weight(1f)); Body(pct) }
-        Gap(4)
-        Muted(tx("Ресми бағаларды университеттің ақпараттық жүйесі (мысалы, Platonus) қосылғанда автоматты түрде көрсетеміз.", "Официальные оценки появятся автоматически после подключения информационной системы университета (например, Platonus)."))
+        if (platonus) Gap(4)
+        if (platonus) Muted(tx("Ресми бағаларды университеттің ақпараттық жүйесі (мысалы, Platonus) қосылғанда автоматты түрде көрсетеміз.", "Официальные оценки появятся автоматически после подключения информационной системы университета (например, Platonus)."))
     }
 }

@@ -159,4 +159,13 @@ class SectionsTest {
         assertEquals("11 дней", "11 " + Sections.ruPlural(11, "день", "дня", "дней"))
         assertEquals("22 дня", "22 " + Sections.ruPlural(22, "день", "дня", "дней"))
     }
+
+    /** the tab chips sit right under the section chips: the grants tab does not repeat «Гранттар мен стипендиялар» */
+    @Test fun grantsTabDoesNotRepeatItsSectionTitle() {
+        val sec = Sections.of(SectionId.GRANTS)
+        for (t in sec.tabs) {
+            kotlin.test.assertNotEquals(sec.label.kk, t.label.kk, "${sec.id}/${t.id}")
+            kotlin.test.assertNotEquals(sec.label.ru, t.label.ru, "${sec.id}/${t.id}")
+        }
+    }
 }

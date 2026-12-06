@@ -1,6 +1,7 @@
 package kz.siva.app.ui.web
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -79,5 +80,13 @@ class WebPrefsJsTest {
     fun jsValueKeepsJsonMeaning() {
         val e = kotlinx.serialization.json.JsonPrimitive("a<b>&c")
         assertTrue(WebLinks.jsValue(e) == "\"a\\u003cb\\u003e\\u0026c\"")
+    }
+
+    /** a page that failed to load (iOS gives no title then) still has a title bar text */
+    @Test fun fallbackTitleIsNeverEmpty() {
+        assertEquals("Менторлар", WebLinks.fallbackTitle("/mentors").kk)
+        assertEquals("Менторы", WebLinks.fallbackTitle("/mentors?x=1").ru)
+        assertEquals("Страница сайта", WebLinks.fallbackTitle("/no/such/page").ru)
+        for (p in listOf("/", "/mentors", "/x/y/z", "/market/12")) kotlin.test.assertTrue(WebLinks.fallbackTitle(p).kk.isNotBlank(), p)
     }
 }

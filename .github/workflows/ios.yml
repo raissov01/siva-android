@@ -1,12 +1,81 @@
-# Optional: the primary iOS path is a local Mac build (docs/IOS-ON-MAC.md).
+# iOS CI: simulator build + tests, and an unsigned device build packaged as .ipa.
 name: ios
-on: { workflow_dispatch: {}, pull_request: { paths: ["shared/**", "iosApp/**"] } }
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main, "agent-*"]
+    paths:
+      - "shared/**"
+      - "iosApp/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/ios.yml"
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
-  build:
-    runs-on: macos-latest
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
-      - run: ./gradlew :shared:iosSimulatorArm64Test :shared:linkDebugFrameworkIosSimulatorArm64
-      - run: xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: konan-${{ runner.os }}-
+      - name: Shared framework + iOS tests
+        run: ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 :shared:iosSimulatorArm64Test --stacktrace
+      - name: Build iosApp for simulator
+        run: |
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios-sim CODE_SIGNING_ALLOWED=NO build
+      - name: Zip .app
+        run: |
+          cd build/ios-sim/Build/Products/Debug-iphonesimulator
+          ditto -c -k --keepParent iosApp.app "$GITHUB_WORKSPACE/siva-ios-simulator.app.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: siva-ios-simulator-app
+          path: siva-ios-simulator.app.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-simulator-test-reports
+          path: shared/build/reports/tests
+          if-no-files-found: ignore
+
+  device-unsigned:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: konan-${{ runner.os }}-
+      - name: Build iosApp for device (unsigned)
+        run: |
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' ARCHS=arm64 \
+            -derivedDataPath build/ios-dev CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Package unsigned .ipa
+        run: |
+          mkdir -p ipa/Payload
+          cp -R build/ios-dev/Build/Products/Release-iphoneos/iosApp.app ipa/Payload/
+          cd ipa && zip -qry ../siva-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: siva-ios-unsigned-ipa
+          path: siva-unsigned.ipa

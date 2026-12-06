@@ -226,13 +226,24 @@ private class SivaUIDelegate(var session: WebSession) : NSObject(), WKUIDelegate
     private val ok get() = "OK"
     private val cancel get() = if (ru) "Отмена" else "Болдырмау"
 
+    /**
+     * A panel raised by a frame of another site (an embedded player, an ad, a third-party widget) would look like the
+     * app asking: only the site's own frames get one; any other gets the default answer at once, no panel.
+     */
+    private fun fromSite(frame: WKFrameInfo): Boolean {
+        val o = frame.securityOrigin
+        return o.host.equals(session.host, ignoreCase = true) && o.protocol.equals(if (session.secure) "https" else "http", ignoreCase = true)
+    }
+
     override fun webView(webView: WKWebView, runJavaScriptAlertPanelWithMessage: String, initiatedByFrame: WKFrameInfo, completionHandler: () -> Unit) {
+        if (!fromSite(initiatedByFrame)) { completionHandler(); return }
         val a = UIAlertController.alertControllerWithTitle(null, runJavaScriptAlertPanelWithMessage, UIAlertControllerStyleAlert)
         a.addAction(UIAlertAction.actionWithTitle(ok, UIAlertActionStyleDefault) { _ -> completionHandler() })
         if (!present(a)) completionHandler()
     }
 
     override fun webView(webView: WKWebView, runJavaScriptConfirmPanelWithMessage: String, initiatedByFrame: WKFrameInfo, completionHandler: (Boolean) -> Unit) {
+        if (!fromSite(initiatedByFrame)) { completionHandler(false); return }
         val a = UIAlertController.alertControllerWithTitle(null, runJavaScriptConfirmPanelWithMessage, UIAlertControllerStyleAlert)
         a.addAction(UIAlertAction.actionWithTitle(cancel, UIAlertActionStyleCancel) { _ -> completionHandler(false) })
         a.addAction(UIAlertAction.actionWithTitle(ok, UIAlertActionStyleDefault) { _ -> completionHandler(true) })
@@ -240,6 +251,7 @@ private class SivaUIDelegate(var session: WebSession) : NSObject(), WKUIDelegate
     }
 
     override fun webView(webView: WKWebView, runJavaScriptTextInputPanelWithPrompt: String, defaultText: String?, initiatedByFrame: WKFrameInfo, completionHandler: (String?) -> Unit) {
+        if (!fromSite(initiatedByFrame)) { completionHandler(null); return }
         val a = UIAlertController.alertControllerWithTitle(null, runJavaScriptTextInputPanelWithPrompt, UIAlertControllerStyleAlert)
         a.addTextFieldWithConfigurationHandler { tf -> tf?.text = defaultText }
         a.addAction(UIAlertAction.actionWithTitle(cancel, UIAlertActionStyleCancel) { _ -> completionHandler(null) })

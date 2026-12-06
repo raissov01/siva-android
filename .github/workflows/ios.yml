@@ -40,7 +40,7 @@ jobs:
       - name: Zip .app
         run: |
           cd build/ios-sim/Build/Products/Debug-iphonesimulator
-          ditto -c -k --keepParent iosApp.app "$GITHUB_WORKSPACE/siva-ios-simulator.app.zip"
+          ditto -c -k --keepParent SIVA.app "$GITHUB_WORKSPACE/siva-ios-simulator.app.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: siva-ios-simulator-app
@@ -76,7 +76,7 @@ jobs:
       - name: Package unsigned .ipa
         run: |
           mkdir -p ipa/Payload
-          cp -R build/ios-dev/Build/Products/Release-iphoneos/iosApp.app ipa/Payload/
+          cp -R build/ios-dev/Build/Products/Release-iphoneos/SIVA.app ipa/Payload/
           cd ipa && zip -qry ../siva-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:

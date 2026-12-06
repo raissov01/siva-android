@@ -1,17 +1,13 @@
 package kz.siva.app.feature.social
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,6 +26,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -213,12 +211,16 @@ private fun CommentRow(r: ThreadRow, post: SocialPost, ui: PostUi, open: Boolean
     val lang = LocalLang.current
     val cm = r.n.c
     val deleted = isDeletedComment(cm)
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag("sf-comment-${cm.id}")) {
-        repeat(r.n.depth) {
-            Spacer(Modifier.width(10.dp))
-            Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
-            Spacer(Modifier.width(3.dp))
+    // one 1px thread line per level, drawn behind the indent (no intrinsic measuring of the text fields inside)
+    val line = c.line
+    val depth = r.n.depth
+    Row(Modifier.fillMaxWidth().drawBehind {
+        val step = 14.dp.toPx()
+        for (i in 0 until depth) {
+            val x = step * i + 10.dp.toPx()
+            drawLine(line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
         }
+    }.padding(start = (14 * depth).dp).testTag("sf-comment-${cm.id}")) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (cm.muted && !mutedShown) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

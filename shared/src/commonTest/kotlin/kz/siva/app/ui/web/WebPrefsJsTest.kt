@@ -19,4 +19,20 @@ class WebPrefsJsTest {
         assertTrue("s.lang='kk'" in js)
         assertFalse("de'x" in js)
     }
+
+    @Test
+    fun bootPageWritesPrefsThenReplacesItself() {
+        val h = WebLinks.bootHtml("https://studenthub.studywithraissov.com/journey?t=a&x=1", "ru", dark = true)
+        assertTrue(WebLinks.prefsJs("ru", dark = true) in h)
+        assertTrue("location.replace('https://studenthub.studywithraissov.com/journey?t=a&x=1')" in h)
+        assertTrue(h.indexOf("localStorage") < h.indexOf("location.replace"))
+    }
+
+    @Test
+    fun bootPageUrlCannotBreakOut() {
+        val h = WebLinks.bootHtml("https://s.kz/a'b</script><x>\\", "kk", dark = false)
+        assertFalse("a'b" in h)
+        assertFalse("</script><x>" in h)
+        assertTrue("a\\u0027b" in h)
+    }
 }

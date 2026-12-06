@@ -53,6 +53,7 @@ actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) = BackHandl
 @Composable
 actual fun PlatformWebView(state: WebState, session: WebSession, appToken: String?, holder: WebHolder, modifier: Modifier) {
     val ctx = LocalContext.current
+    val dark = kz.siva.app.ui.theme.Siva.c.isDark
     // <input type=file>: the chooser intent the page asks for, its result handed back to the page
     val pending = remember { arrayOfNulls<ValueCallback<Array<Uri>>>(1) }
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -85,7 +86,11 @@ actual fun PlatformWebView(state: WebState, session: WebSession, appToken: Strin
             // the session first, then the page (setCookie is asynchronous)
             state.started = true
             state.webToken = appToken
-            putSession(session, appToken) { web.loadUrl(state.url, mapOf("Accept-Language" to session.lang)) }
+            // the app's language and theme into the site's own state first (no document-start script without
+            // androidx.webkit): a bootstrap document of the site origin writes it and replaces itself with the page
+            putSession(session, appToken) {
+                web.loadDataWithBaseURL(session.origin + "/", WebLinks.bootHtml(state.url, session.lang, dark), "text/html", "utf-8", null)
+            }
         } else {
             val reload = state.tokenChange(appToken) ?: return@LaunchedEffect
             putSession(session, appToken) { if (reload) web.reload() }

@@ -295,6 +295,23 @@ object WebLinks {
             "if(s.lang!=='$l'||s.theme!=='$t'||!ls.getItem(k)){s.lang='$l';s.theme='$t';ls.setItem(k,JSON.stringify(s));}}catch(e){}})();"
     }
 
+    /**
+     * A first document of the site's origin that writes [prefsJs] and goes on to [url] in place (location.replace, so
+     * it leaves no history entry). For a web view without a document-start script (Android WebView without
+     * androidx.webkit): loaded with the site origin as its base URL, it may write the site's localStorage before any of
+     * the site's own scripts run. [url] is quoted as a JS string with every character outside [A-Za-z0-9/:.?=&%_~-]
+     * escaped, so no URL can close the string or the <script>.
+     */
+    fun bootHtml(url: String, lang: String, dark: Boolean): String {
+        val q = buildString {
+            for (ch in url) {
+                if (ch.isLetterOrDigit() && ch.code < 128 || ch in "/:.?=&%_~-") append(ch)
+                else { append("\\u"); append(ch.code.toString(16).padStart(4, '0')) }
+            }
+        }
+        return "<!doctype html><meta charset=utf-8><script>" + prefsJs(lang, dark) + "location.replace('" + q + "');</script>"
+    }
+
     /** the page title without the site suffix ("Кесте · SIVA" -> "Кесте"); "" for an address shown as the title */
     fun cleanTitle(t: String?): String = (t ?: "").substringBefore(" · SIVA").substringBefore(" | SIVA").substringBefore(" — SIVA").trim()
         .takeUnless { it.equals("SIVA", true) || it.startsWith("http") || ADDRESS_TITLE.matches(it) } ?: ""

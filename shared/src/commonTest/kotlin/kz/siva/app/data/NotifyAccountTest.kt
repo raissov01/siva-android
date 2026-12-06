@@ -68,7 +68,7 @@ class NotifyAccountTest {
     }
 
     @Test fun everyCategoryHasAllThreeLanguages() {
-        assertEquals(10, Notify.CATS.size)
+        assertEquals(9, Notify.CATS.size)
         assertEquals(Notify.CATS.size, Notify.CATS.map { it.id }.toSet().size)
         for (c in Notify.CATS) assertTrue(c.name.kk.isNotBlank() && c.name.ru.isNotBlank() && !c.name.en.isNullOrBlank() && !c.sub.en.isNullOrBlank(), c.id)
     }

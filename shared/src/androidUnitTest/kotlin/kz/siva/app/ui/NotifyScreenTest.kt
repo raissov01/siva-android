@@ -56,7 +56,9 @@ class NotifyScreenTest {
         assertEquals("""{"categories":{"digest":true}}""", script.requests[1].text())
         // a refused change is shown and the switch goes back
         script.answer(400, """{"error":{"code":"x","message":"no"}}""")
+        rule.waitForIdle()
         rule.onNodeWithTag("notify-events").performScrollTo().performClick()
+        rule.waitUntil(5000) { script.requests.size == 3 }
         rule.waitUntil(5000) { v.error.value != null }
         assertEquals(false, v.prefs.value?.categories?.get("events") ?: false)
         rule.onNodeWithTag("notify-error").performScrollTo().assertIsDisplayed()

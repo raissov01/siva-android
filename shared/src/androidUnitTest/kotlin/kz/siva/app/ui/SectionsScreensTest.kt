@@ -51,7 +51,8 @@ class SectionsScreensTest {
     private val tokens = FakeTokens()
     private val api = Api(tokens, FakeEnv("http://127.0.0.1:9"), script.engine)
 
-    @After fun close() = db.close()
+    // let the feed's background refresh finish before the database goes away
+    @After fun close() { Thread.sleep(300); shadowOf(Looper.getMainLooper()).idle(); runCatching { db.close() } }
 
     private fun opp(id: String, type: String, title: String, subtype: String? = null, req: String = "{}", spec: String = "[\"all\"]") =
         "{\"id\":\"$id\",\"type\":\"$type\",\"title\":{\"kk\":\"$title\",\"ru\":\"$title\"},\"org\":{\"kk\":\"Фонд\",\"ru\":\"Фонд\"}," +

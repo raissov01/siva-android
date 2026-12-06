@@ -46,7 +46,8 @@ class OpenerTest {
         // the old tabs of «Тағылымдама» resolve like the web's resolveMovedView
         assertEquals(native(Routes.sections("grants", "mobility")), Opener.target("opps:intern?t=mobility"))
         assertEquals(native(Routes.sections("grants", "exchange")), Opener.target("opps:intern?t=exchange"))
-        assertEquals(native(Routes.sections("grants", "grants")), Opener.target("opps:intern?t=grants"))
+        // the first tab of the section has no ?t= on the site, so it opens the section itself
+        assertEquals(native(Routes.sections("grants")), Opener.target("opps:intern?t=grants"))
         assertEquals(native(Routes.sections("intern", "research")), Opener.target("opps:intern?t=research"))
         assertEquals(native(Routes.sections("intern", "camps")), Opener.target("opps:intern?t=camps"))
         assertEquals(native(Routes.sections("intern", "wat")), Opener.target("opps:intern?t=wat"))

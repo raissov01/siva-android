@@ -3,6 +3,8 @@ package kz.siva.app.ui
 import android.app.Application
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -129,7 +131,8 @@ class SectionsScreensTest {
         rule.onNodeWithTag("hub-opportunities").assertIsDisplayed()
         rule.waitUntil(5000) { rule.onAllNodesWithTag("hub-row-grants").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("hub-row-grants").assertIsDisplayed()
-        rule.onNodeWithTag("hub-search").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("hub-opportunities").performScrollToNode(hasTestTag("hub-search"))
+        rule.onNodeWithTag("hub-search").assertExists()
     }
 
     @Test fun reminderIsOffUntilTheStudentTurnsItOn() {

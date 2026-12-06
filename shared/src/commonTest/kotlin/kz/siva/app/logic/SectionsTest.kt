@@ -114,7 +114,8 @@ class SectionsTest {
         assertEquals(listOf("opp:c1"), items(c, SectionId.EVENTS, "contests"))
         assertEquals(listOf("event:1"), items(c, SectionId.EVENTS, "hackathons"))
         assertEquals(listOf("event:4"), items(c, SectionId.EVENTS, "conf"))
-        assertEquals(listOf("event:2"), items(c, SectionId.EVENTS, "all", Filters(evCat = "sport")))
+        // the category chips narrow the events only; competitions stored as opportunities stay, as on the site
+        assertEquals(listOf("event:2", "opp:c1"), items(c, SectionId.EVENTS, "all", Filters(evCat = "sport")))
         assertEquals(listOf("event:2"), items(c, SectionId.EVENTS, "all", Filters(q = "спортзал")))
         // the clubs tab is its own screen, not a list
         assertEquals(emptyList(), items(c, SectionId.EVENTS, "clubs"))

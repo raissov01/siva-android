@@ -278,6 +278,20 @@ object WebLinks {
         s.textContent='$HIDE_CHROME_CSS';(d.head||d.documentElement).appendChild(s);d.documentElement.setAttribute('data-siva-app','1');}catch(e){}})();
     """.trimIndent()
 
+    /**
+     * The app's language and theme as the site's own device state (localStorage 'studenthub.v1', merged by the site
+     * over its defaults): without it the page takes the phone's language (a Russian-locale phone shows a Kazakh app's
+     * pages in Russian) and its light theme. Meant for document start, before the site reads the state; only the
+     * two fields are touched; a legacy 'studygo.v1' state is carried over the way the site itself reads it.
+     */
+    fun prefsJs(lang: String, dark: Boolean): String {
+        val l = if (lang in setOf("kk", "ru", "en")) lang else "kk"
+        val t = if (dark) "dark" else "light"
+        return "(function(){try{var k='studenthub.v1',ls=window.localStorage,raw=ls.getItem(k)||ls.getItem('studygo.v1'),s={};" +
+            "try{s=JSON.parse(raw||'{}')||{};}catch(e){s={};}if(typeof s!=='object'||Array.isArray(s))s={};" +
+            "if(s.lang!=='$l'||s.theme!=='$t'||!ls.getItem(k)){s.lang='$l';s.theme='$t';ls.setItem(k,JSON.stringify(s));}}catch(e){}})();"
+    }
+
     /** the page title without the site suffix ("Кесте · SIVA" -> "Кесте") */
     fun cleanTitle(t: String?): String = (t ?: "").substringBefore(" · SIVA").substringBefore(" | SIVA").substringBefore(" — SIVA").trim()
         .takeUnless { it.equals("SIVA", true) || it.startsWith("http") } ?: ""

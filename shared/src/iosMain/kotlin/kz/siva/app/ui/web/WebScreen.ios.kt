@@ -46,6 +46,7 @@ import platform.WebKit.WKUserScriptInjectionTime
 import platform.WebKit.WKWebView
 import platform.WebKit.WKWebViewConfiguration
 import platform.darwin.NSObject
+import kz.siva.app.ui.theme.Siva
 
 /** iOS has no system back gesture for Compose screens: the top bar's back arrow walks the page history first. */
 @Composable
@@ -62,6 +63,7 @@ actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {}
 @OptIn(ExperimentalForeignApi::class)
 @Composable
 actual fun PlatformWebView(state: WebState, session: WebSession, appToken: String?, holder: WebHolder, modifier: Modifier) {
+    val dark = Siva.c.isDark
     val web = remember(holder, state) {
         (holder.view as? WKWebView) ?: run {
             val nav = SivaNavDelegate(state, session)
@@ -70,6 +72,10 @@ actual fun PlatformWebView(state: WebState, session: WebSession, appToken: Strin
             cfg.applicationNameForUserAgent = "SIVA-App"
             cfg.userContentController.addUserScript(
                 WKUserScript(source = WebLinks.HIDE_CHROME_JS, injectionTime = WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart, forMainFrameOnly = true),
+            )
+            // the app's language and theme before the site reads its own state (else: the phone's locale, light)
+            cfg.userContentController.addUserScript(
+                WKUserScript(source = WebLinks.prefsJs(session.lang, dark), injectionTime = WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart, forMainFrameOnly = true),
             )
             WKWebView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0), configuration = cfg).also { w ->
                 w.navigationDelegate = nav

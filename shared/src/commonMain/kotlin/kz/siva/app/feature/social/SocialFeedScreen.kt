@@ -68,15 +68,17 @@ private sealed interface FeedSheet {
 }
 
 /** «Студент ағыны» (/feed). Shows itself only when `features.social_feed` is on and GET /api/social/topics answered 200;
-    otherwise it says the feed is not open for this account. Reading is open; writing asks to sign in (`onSignIn`). */
+    otherwise it says the feed is not open for this account. Reading is open; writing asks to sign in (`onSignIn`); a write
+    the server refuses with `consent_required` calls `onConsent`. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SocialFeedScreen(onBack: () -> Unit, onOpenPost: (id: String) -> Unit, onOpenWeb: (path: String) -> Unit, onSignIn: () -> Unit,
-                     vm: SocialFeedViewModel = koinViewModel()) {
+                     onConsent: () -> Unit = {}, vm: SocialFeedViewModel = koinViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val toast by vm.actions.toast.collectAsStateWithLifecycle()
     val lang = LocalLang.current
     LaunchedEffect(Unit) { vm.start() }
+    LaunchedEffect(Unit) { vm.consentRequired.collect { onConsent() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.pauseLog() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.resumeLog() }
     var sheet by remember { mutableStateOf<FeedSheet?>(null) }

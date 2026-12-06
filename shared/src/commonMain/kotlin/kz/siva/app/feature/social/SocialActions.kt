@@ -30,7 +30,7 @@ class SocialActions(
     fun say(text: String, undoLabel: String? = null, undo: (() -> Unit)? = null) { _toast.value = SocialToast(++toastSeq, text, undoLabel, undo) }
     fun dismissToast(id: Long) { if (_toast.value?.id == id) _toast.value = null }
     fun fail(e: Throwable, what: SocialAction, fallback: String = "") {
-        if (e is ApiException) say(socialFail(e, what, lang(), fallback)) else say(fallback.ifEmpty { e.message ?: "" })
+        if (e is ApiException) say(repo.failText(e, what, lang(), fallback)) else say(fallback.ifEmpty { e.message ?: "" })
     }
     private fun t(kk: String, ru: String, en: String) = lang().t(kk, ru, en)
 
@@ -123,7 +123,7 @@ class SocialActions(
                 _report.value = SheetState(done = true)
                 say(t("Шағымыңыз қабылданды. Нәтижесін хабарламамен айтамыз.", "Жалоба принята. Результат сообщим в уведомлениях.", "Report received. We will tell you the outcome in notifications."))
             } catch (e: ApiException) {
-                _report.value = SheetState(error = socialFail(e, SocialAction.report, lang()))
+                _report.value = SheetState(error = repo.failText(e, SocialAction.report, lang()))
             }
         }
     }
@@ -142,7 +142,7 @@ class SocialActions(
                 _appeal.value = SheetState(done = true)
                 say(t("Қайта қарау сұралды. Әкімші шешімін хабарламамен айтамыз.", "Пересмотр запрошен. Решение администратора придёт в уведомлениях.", "Review requested. The admin's decision will come in notifications."))
             } catch (e: ApiException) {
-                _appeal.value = SheetState(error = socialFail(e, SocialAction.report, lang()))
+                _appeal.value = SheetState(error = repo.failText(e, SocialAction.report, lang()))
             }
         }
     }

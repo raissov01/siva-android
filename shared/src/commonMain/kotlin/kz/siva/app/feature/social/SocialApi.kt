@@ -115,11 +115,14 @@ class SocialApi(private val api: Api) : SocialSource {
 interface SocialCache {
     suspend fun get(key: String): String?
     suspend fun put(key: String, json: String)
+    /** drops every entry whose key starts with [prefix] (sign-out) */
+    suspend fun removePrefix(prefix: String)
 }
 
 class RoomSocialCache(private val dao: CacheDao) : SocialCache {
     override suspend fun get(key: String): String? = runCatching { dao.get(key)?.json }.getOrNull()
     override suspend fun put(key: String, json: String) { runCatching { dao.put(CacheBlob(key, json, nowMs())) } }
+    override suspend fun removePrefix(prefix: String) { runCatching { dao.deletePrefix(prefix) } }
 }
 
 object SocialKeys {

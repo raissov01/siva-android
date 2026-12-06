@@ -36,6 +36,8 @@ data class PostUi(
 class SocialPostViewModel(private val repo: SocialRepository, private val lang: () -> Lang) : ViewModel() {
     private val _ui = MutableStateFlow(PostUi())
     val ui: StateFlow<PostUi> = _ui.asStateFlow()
+    /** a write answered `consent_required` (the screen opens the app's consent screen) */
+    val consentRequired = repo.consentRequired
     val actions = SocialActions(repo, viewModelScope, lang) { id, f -> val p = _ui.value.post; if (p != null && p.id == id) _ui.value = _ui.value.copy(post = f(p)) }
     private var id = ""
     private var rev = 0
@@ -125,7 +127,7 @@ class SocialPostViewModel(private val repo: SocialRepository, private val lang: 
                 if (c.status == "published") onCount(1)
                 onDone()
             } catch (e: ApiException) {
-                _ui.value = _ui.value.copy(commentError = box to socialFail(e, SocialAction.comment, lang()))
+                _ui.value = _ui.value.copy(commentError = box to repo.failText(e, SocialAction.comment, lang()))
             } finally { _ui.value = _ui.value.copy(sending = null) }
         }
     }

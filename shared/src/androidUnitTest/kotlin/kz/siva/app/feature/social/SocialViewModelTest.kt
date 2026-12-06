@@ -2,6 +2,7 @@ package kz.siva.app.feature.social
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -27,6 +28,7 @@ class MapCache : SocialCache {
     val m = mutableMapOf<String, String>()
     override suspend fun get(key: String) = m[key]
     override suspend fun put(key: String, json: String) { m[key] = json }
+    override suspend fun removePrefix(prefix: String) { m.keys.removeAll { it.startsWith(prefix) } }
 }
 
 private const val CONFIG_NO_WRITE = """{"features":{"social_feed":true,"social_rec":true},"socialWrite":false}"""
@@ -224,5 +226,40 @@ class SocialViewModelTest {
         sfAwait { gone.ui.value.error != null }
         assertTrue(gone.ui.value.off)
         assertNotNull(gone.ui.value.error)
+    }
+
+    /** a write refused with consent_required fires the repository's signal (the app opens its consent screen) */
+    @Test fun consentRequiredFiresTheSignal() {
+        r["GET /api/config"] = 200 to CONFIG_REAL
+        r["GET /api/social/topics"] = 200 to TOPICS_JSON
+        r["GET /api/social/posts/p1"] = 200 to POST_ANSWER_JSON.replace("0b5c3a52-1f7e-4b8e-9c1a-2d3e4f5a6b7c", "p1")
+        r["GET /api/social/posts/p1/comments?sort=top"] = 200 to COMMENTS_JSON
+        r["POST /api/social/posts/p1/comments"] = 403 to """{"error":{"code":"consent_required","message":"x"}}"""
+        val repo = repo(signedIn = true)
+        val fired = java.util.concurrent.atomic.AtomicInteger(0)
+        val job = kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch { repo.consentRequired.collect { fired.incrementAndGet() } }
+        val vm = SocialPostViewModel(repo) { Lang.KK }
+        vm.open("p1")
+        sfAwait { vm.ui.value.comments != null }
+        vm.comment("Сәлем", null) {}
+        sfAwait { vm.ui.value.commentError != null && fired.get() == 1 }
+        assertEquals("" to "Алдымен деректерді өңдеуге келісім беріңіз.", vm.ui.value.commentError)
+        job.cancel()
+    }
+
+    /** sign-out: the kept feed pages, topics and «Саған сай» seen marks go; the next screen probes again */
+    @Test fun clearForgetsTheAccountsDeviceData() {
+        onAnon()
+        val repo = repo()
+        val vm = feedVm(repo)
+        sfAwait { vm.ui.value.list?.posts?.isNotEmpty() == true && cache.m.keys.any { it.startsWith(SocialKeys.FEED) } }
+        kotlinx.coroutines.runBlocking { repo.putSeen(mapOf("o1" to 1L)); repo.setHideSeen(true) }
+        cache.m["other.key"] = "kept"
+        repo.clear()
+        sfAwait { cache.m.keys.none { it.startsWith("social.") && it != SocialKeys.CONFIG } }
+        assertEquals("kept", cache.m["other.key"])
+        assertEquals(SocialAvail.Unknown, repo.avail.value)
+        assertNull(repo.variant.value)
+        kotlinx.coroutines.runBlocking { assertTrue(repo.seen().isEmpty()); assertFalse(repo.hideSeenOn()) }
     }
 }

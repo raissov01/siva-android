@@ -55,6 +55,8 @@ data class ComposerUi(
 class SocialFeedViewModel(private val repo: SocialRepository, private val lang: () -> Lang) : ViewModel() {
     private val _ui = MutableStateFlow(FeedUi())
     val ui: StateFlow<FeedUi> = _ui.asStateFlow()
+    /** a write answered `consent_required` (the screen opens the app's consent screen) */
+    val consentRequired = repo.consentRequired
     val actions = SocialActions(repo, viewModelScope, lang) { id, f -> patchPost(id, f) }
     private var picked: String? = null
     private var rev = 0
@@ -257,7 +259,7 @@ class SocialFeedViewModel(private val repo: SocialRepository, private val lang: 
                 val cur = _composer.value
                 if (cur.pics.size < SocialRules.images) _composer.value = cur.copy(pics = cur.pics + Pic(r.id, bytes))
             } catch (e: ApiException) {
-                _composer.value = _composer.value.copy(error = socialFail(e, SocialAction.image, lang(), t("Сурет жүктелмеді", "Изображение не загрузилось", "The image did not upload")))
+                _composer.value = _composer.value.copy(error = repo.failText(e, SocialAction.image, lang(), t("Сурет жүктелмеді", "Изображение не загрузилось", "The image did not upload")))
             } finally { _composer.value = _composer.value.copy(uploading = _composer.value.uploading - 1) }
         }
     }
@@ -280,7 +282,7 @@ class SocialFeedViewModel(private val repo: SocialRepository, private val lang: 
                 if (p.status == "pending") _composer.value = ComposerUi(pending = true)
                 else { _composer.value = ComposerUi(done = true); actions.say(t("Жарияланды", "Опубликовано", "Published")) }
             } catch (e: ApiException) {
-                _composer.value = _composer.value.copy(busy = false, error = socialFail(e, SocialAction.post, lang()))
+                _composer.value = _composer.value.copy(busy = false, error = repo.failText(e, SocialAction.post, lang()))
             }
         }
     }

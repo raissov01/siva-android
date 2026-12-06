@@ -4,8 +4,11 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -48,6 +51,16 @@ class SocialRepository(
     private class Probe(val signedIn: Boolean, val avail: SocialAvail, val at: Long)
     private var probe: Probe? = null
     private val lock = Mutex()
+
+    private val _consent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** a write answered `consent_required`: the screens hand this to the app, which opens its consent screen */
+    val consentRequired: SharedFlow<Unit> = _consent.asSharedFlow()
+
+    /** the message of a failed write ([socialFail]); `consent_required` also fires [consentRequired] */
+    fun failText(e: ApiException, what: SocialAction, lang: Lang, fallback: String = ""): String {
+        if (e.code == "consent_required") _consent.tryEmit(Unit)
+        return socialFail(e, what, lang, fallback)
+    }
 
     fun rememberVariant(v: String?) { if (Variants.isVariant(v) && v != _variant.value) _variant.value = v }
 
@@ -114,6 +127,21 @@ class SocialRepository(
     suspend fun hideSeenOn(): Boolean = cache.get(SocialKeys.HIDE_SEEN) == "1"
     suspend fun setHideSeen(on: Boolean) { cache.put(SocialKeys.HIDE_SEEN, if (on) "1" else "0") }
 
+    /** sign-out / account deletion: forget what belongs to the account on this device: the probe and variant in memory,
+        the kept feed pages and topics, the «Саған сай» seen marks and their switch. `me` and the mutes live only in
+        the screens' ViewModels and go with them. */
+    fun clear() {
+        probe = null
+        _variant.value = null
+        _avail.value = SocialAvail.Unknown
+        scope.launch {
+            cache.removePrefix(SocialKeys.FEED + "|")
+            cache.removePrefix(SocialKeys.TOPICS + "|")
+            cache.removePrefix(SocialKeys.SEEN)
+            cache.removePrefix(SocialKeys.HIDE_SEEN)
+        }
+    }
+
     /* ---------- impressions ---------- */
 
     /** a batch to POST /api/social/impressions; a background log: its failure loses nothing the student did */
@@ -132,8 +160,8 @@ class SocialRepository(
 }
 
 /** what a write failure says (social.tsx useSocialFail): the daily limits and rate limits are named per action, the
-    rest is the server's own message, verbatim. `consent_required` names the consent (the app's consent screen is
-    opened by the caller through its navigation, see the report). */
+    rest is the server's own message, verbatim. `consent_required` names the consent; [SocialRepository.failText] also
+    fires [SocialRepository.consentRequired], which the screens hand to the app's consent screen (onConsent). */
 enum class SocialAction { post, comment, report, image, react, poll }
 
 fun socialFail(e: ApiException, what: SocialAction, lang: Lang, fallback: String = ""): String = when (e.code) {

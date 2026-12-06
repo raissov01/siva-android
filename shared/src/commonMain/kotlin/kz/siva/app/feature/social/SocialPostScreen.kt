@@ -69,10 +69,11 @@ private fun flatten(nodes: List<CommentNode>, closed: Set<String>, out: MutableL
     return out
 }
 
-/** /feed?id=<uuid>: the post with its threaded comments */
+/** /feed?id=<uuid>: the post with its threaded comments; a write refused with `consent_required` calls `onConsent` */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SocialPostScreen(id: String, onBack: () -> Unit, onOpenWeb: (path: String) -> Unit, onSignIn: () -> Unit, vm: SocialPostViewModel = koinViewModel()) {
+fun SocialPostScreen(id: String, onBack: () -> Unit, onOpenWeb: (path: String) -> Unit, onSignIn: () -> Unit, onConsent: () -> Unit = {},
+                     vm: SocialPostViewModel = koinViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val toast by vm.actions.toast.collectAsStateWithLifecycle()
     val pollBusy by vm.actions.pollBusy.collectAsStateWithLifecycle()
@@ -82,6 +83,7 @@ fun SocialPostScreen(id: String, onBack: () -> Unit, onOpenWeb: (path: String) -
     val prod = LocalAppEnv.current.prodApi
     val clipboard = LocalClipboardManager.current
     LaunchedEffect(id) { vm.open(id) }
+    LaunchedEffect(Unit) { vm.consentRequired.collect { onConsent() } }
     LaunchedEffect(ui.deleted) { if (ui.deleted) onBack() }
     var sheet by remember { mutableStateOf<PostSheet?>(null) }
     val closed = remember { mutableStateMapOf<String, Boolean>() }

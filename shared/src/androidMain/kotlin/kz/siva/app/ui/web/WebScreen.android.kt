@@ -89,7 +89,7 @@ actual fun PlatformWebView(state: WebState, session: WebSession, appToken: Strin
             // the app's language and theme into the site's own state first (no document-start script without
             // androidx.webkit): a bootstrap document of the site origin writes it and replaces itself with the page
             putSession(session, appToken) {
-                web.loadDataWithBaseURL(session.origin + "/", WebLinks.bootHtml(state.url, session.lang, dark), "text/html", "utf-8", null)
+                web.loadDataWithBaseURL(session.origin + "/", WebLinks.bootHtml(state.url, session.lang, dark, session.profile, session.onboarded), "text/html", "utf-8", null)
             }
         } else {
             val reload = state.tokenChange(appToken) ?: return@LaunchedEffect
@@ -134,6 +134,17 @@ private fun putSession(session: WebSession, token: String?, then: () -> Unit) {
 private class SivaWebClient(private val state: WebState, private val session: WebSession) : WebViewClient() {
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
         !session.route(request.url.toString(), request.isForMainFrame)
+
+    /**
+     * Every load of the page, on a WebView thread. The Telegram sign-in widget's script and frame are not navigations
+     * (shouldOverrideUrlLoading never sees an iframe's first load), so they are caught here: not loaded, and the
+     * native sign-in opened instead ([WebSession.askSignIn]).
+     */
+    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        if (!WebLinks.isTelegramLogin(request.url.toString())) return null
+        Handler(Looper.getMainLooper()).post { session.askSignIn() }
+        return WebResourceResponse("text/plain", "utf-8", 204, "No Content", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+    }
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         state.loading = true

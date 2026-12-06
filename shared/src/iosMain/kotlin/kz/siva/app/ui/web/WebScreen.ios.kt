@@ -75,7 +75,7 @@ actual fun PlatformWebView(state: WebState, session: WebSession, appToken: Strin
             )
             // the app's language and theme before the site reads its own state (else: the phone's locale, light)
             cfg.userContentController.addUserScript(
-                WKUserScript(source = WebLinks.prefsJs(session.lang, dark), injectionTime = WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart, forMainFrameOnly = true),
+                WKUserScript(source = WebLinks.prefsJs(session.lang, dark, session.profile, session.onboarded), injectionTime = WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart, forMainFrameOnly = true),
             )
             WKWebView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0), configuration = cfg).also { w ->
                 w.navigationDelegate = nav

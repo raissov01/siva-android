@@ -35,4 +35,49 @@ class WebPrefsJsTest {
         assertFalse("</script><x>" in h)
         assertTrue("a\\u0027b" in h)
     }
+
+    @Test
+    fun profileFieldsTheAppHasGoInAsJson() {
+        val js = WebLinks.prefsJs("kk", dark = false, WebLinks.WebProfile(name = "Айгерім", spec = "it", course = 2, city = "astana"))
+        assertTrue("""p={"name":"Айгерім","spec":"it","course":2,"city":"astana"}""" in js)
+        // copied over field by field into the site's own profile object, which keeps its other fields
+        assertTrue("for(var f in p){if(q[f]!==p[f]){q[f]=p[f];ch=true;}}" in js)
+        assertTrue("s.profile=q" in js)
+    }
+
+    @Test
+    fun emptyProfileFieldsAreNotWritten() {
+        val js = WebLinks.prefsJs("ru", dark = false, WebLinks.WebProfile(name = "  ", spec = "", course = 0, city = ""))
+        assertTrue("p={}" in js)
+        val onlyCourse = WebLinks.prefsJs("ru", dark = false, WebLinks.WebProfile(course = 3))
+        assertTrue("p={\"course\":3}" in onlyCourse)
+        // a course outside 1..6 is not a course
+        assertTrue("p={}" in WebLinks.prefsJs("ru", dark = false, WebLinks.WebProfile(course = 9)))
+    }
+
+    @Test
+    fun onboardedIsOnlyEverSetToTrue() {
+        assertTrue("s.onboarded=true" in WebLinks.prefsJs("kk", dark = false, onboarded = true))
+        assertFalse("onboarded" in WebLinks.prefsJs("kk", dark = false, onboarded = false))
+    }
+
+    @Test
+    fun profileTextCannotBreakOutOfTheScript() {
+        val evil = "x'</script><script>alert(1)</script>\"\u2028&"
+        val js = WebLinks.prefsJs("kk", dark = false, WebLinks.WebProfile(name = evil))
+        assertFalse("</script>" in js)
+        assertFalse("<" in js.substringAfter("p=").substringBefore(",q="))
+        assertFalse('\u2028' in js)
+        assertTrue("\\u003c/script\\u003e" in js)
+        assertTrue("\\\"" in js)
+        val h = WebLinks.bootHtml("https://s.kz/x", "kk", dark = false, WebLinks.WebProfile(name = evil))
+        assertTrue(h.indexOf("</script>") == h.lastIndexOf("</script>"))
+        assertTrue(h.endsWith("</script>"))
+    }
+
+    @Test
+    fun jsValueKeepsJsonMeaning() {
+        val e = kotlinx.serialization.json.JsonPrimitive("a<b>&c")
+        assertTrue(WebLinks.jsValue(e) == "\"a\\u003cb\\u003e\\u0026c\"")
+    }
 }

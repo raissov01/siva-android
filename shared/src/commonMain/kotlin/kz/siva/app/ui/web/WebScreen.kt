@@ -21,7 +21,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kz.siva.app.core.LocalLang
+import kz.siva.app.core.Prefs
 import kz.siva.app.core.tr
 import kz.siva.app.net.Api
 import kz.siva.app.net.TokenStore
@@ -79,6 +84,9 @@ class WebState(val url: String) {
     }
 }
 
+/** one sign-in per widget: its script and its frame arrive together */
+internal const val SIGN_IN_DEBOUNCE_MS = 3000L
+
 internal interface WebNavigator { fun canGoBack(): Boolean; fun goBack() }
 
 /**
@@ -115,7 +123,32 @@ class WebSession(
     private val onNative: (String) -> Boolean = { false },
     /** the page this view was opened with: never handed back to the shell (no loop) */
     private val startPath: String = "",
+    /** the app's profile, written into the site's device state before the page reads it ([WebLinks.prefsJs]) */
+    val profile: WebLinks.WebProfile = WebLinks.WebProfile(),
+    /** the app's onboarding was done: the site does not open its own onboarding sheet */
+    val onboarded: Boolean = false,
+    /** the app holds a session now (read on any thread) */
+    private val signedIn: () -> Boolean = { false },
+    /** a clock in ms, for [askSignIn]'s debounce */
+    private val now: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
 ) {
+    private var askedAt = Long.MIN_VALUE / 2
+
+    /**
+     * The site's Telegram sign-in widget is starting (its script or its oauth.telegram.org frame): the page opened its
+     * sign-in sheet. The widget cannot sign in inside a web view (its popup and the session would land in the system
+     * browser), so a signed-out student gets the app's native sign-in, as for Google; the page reloads signed in when
+     * they come back. Signed in, the widget only links Telegram to the account, which the app cannot do: dropped.
+     * The script and the frame of one widget come within moments of each other: asked once.
+     */
+    fun askSignIn() {
+        if (signedIn()) return
+        val t = now()
+        if (t - askedAt < SIGN_IN_DEBOUNCE_MS) return
+        askedAt = t
+        onSignIn()
+    }
+
     val host: String get() = WebLinks.hostOf(origin)
     val secure: Boolean get() = origin.startsWith("https://")
 
@@ -124,14 +157,15 @@ class WebSession(
     /**
      * THE decision for a navigation the view is about to make: true = load it in the view. A frame of the page (iframe)
      * loads ordinary web content and is never sent outside; the main frame keeps the site's own pages, sends the
-     * site's Google sign-in to the native screen, and hands everything else to the system ([mayOpenOutside] false:
-     * only dropped).
+     * site's Google sign-in and (any frame) its Telegram login widget to the native screen, and hands everything else
+     * to the system ([mayOpenOutside] false: only dropped).
      */
     fun route(url: String, mainFrame: Boolean, mayOpenOutside: Boolean = true): Boolean {
         if (WebLinks.isGoogleStart(url, origin)) {
             if (mainFrame && WebLinks.isSignInEntry(url, origin)) onSignIn()
             return false
         }
+        if (WebLinks.isTelegramLogin(url)) { askSignIn(); return false }
         if (!mainFrame) return WebLinks.frameMayLoad(url)
         if (WebLinks.staysInside(url, origin)) {
             val p = WebLinks.pathOf(url)
@@ -255,6 +289,20 @@ object WebLinks {
     fun isSignInEntry(url: String, base: String): Boolean =
         isGoogleStart(url, base) && url.substringBefore('#').substringAfter('?', "").split('&').none { it == "link=1" }
 
+    /** the Telegram Login Widget's script (lib/account.ts LoginWidget) */
+    const val TELEGRAM_WIDGET = "https://telegram.org/js/telegram-widget.js"
+
+    /**
+     * A load of the Telegram Login Widget: its script (telegram.org/js/telegram-widget.js), its button frame and its
+     * sign-in popup (any page of oauth.telegram.org). Only https, a sound origin, the exact hosts.
+     */
+    fun isTelegramLogin(url: String): Boolean {
+        val o = originOf(url) ?: return false
+        if (o.scheme != "https" || o.port != 443) return false
+        if (o.host == "oauth.telegram.org") return true
+        return o.host == "telegram.org" && pathOf(url)?.substringBefore('?')?.trimEnd('/') == "/js/telegram-widget.js"
+    }
+
     /** a sub-frame (iframe) may load the web's ordinary content schemes; it is never sent outside */
     fun frameMayLoad(url: String): Boolean = schemeOf(url) in setOf("https", "http", "about", "blob", "data")
 
@@ -282,17 +330,56 @@ object WebLinks {
     private val ADDRESS_TITLE = Regex("""^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:\d+)?([/?#]\S*)?$|^[A-Za-z0-9.-]+:\d+([/?#]\S*)?$""")
 
     /**
-     * The app's language and theme as the site's own device state (localStorage 'studenthub.v1', merged by the site
-     * over its defaults): without it the page takes the phone's language (a Russian-locale phone shows a Kazakh app's
-     * pages in Russian) and its light theme. Meant for document start, before the site reads the state; only the
-     * two fields are touched; a legacy 'studygo.v1' state is carried over the way the site itself reads it.
+     * The profile fields of the site's device state (AppState.profile in lib/types.ts) that the app keeps too:
+     * the name, the matching category (StaticData.SPECS key, the site's SPECS), the course and the city
+     * (StaticData.CITIES key). The university is not there: the site keeps it in the account only (PATCH /api/me).
      */
-    fun prefsJs(lang: String, dark: Boolean): String {
+    data class WebProfile(val name: String = "", val spec: String = "", val course: Int = 0, val city: String = "") {
+        /** the fields the app has a value for; an empty one is left out, so it never replaces what the site holds */
+        fun json(): JsonObject = buildJsonObject {
+            name.trim().takeIf { it.isNotEmpty() }?.let { put("name", it.take(80)) }
+            spec.takeIf { it.isNotEmpty() }?.let { put("spec", it) }
+            course.takeIf { it in 1..6 }?.let { put("course", it) }
+            city.takeIf { it.isNotEmpty() }?.let { put("city", it) }
+        }
+    }
+
+    /**
+     * A JSON value as a JS expression that is safe inside an inline <script>: JSON is valid JS, and the characters
+     * that could end the script element or a JS line (<, >, &, U+2028, U+2029) only ever occur inside JSON strings,
+     * where their \u escapes mean the same.
+     */
+    fun jsValue(e: JsonElement): String = buildString {
+        for (ch in e.toString()) when (ch) {
+            '<' -> append("\\u003c")
+            '>' -> append("\\u003e")
+            '&' -> append("\\u0026")
+            ' ' -> append("\\u2028")
+            ' ' -> append("\\u2029")
+            else -> append(ch)
+        }
+    }
+
+    /**
+     * The app's language, theme and profile as the site's own device state (localStorage 'studenthub.v1', merged by
+     * the site over its defaults): without it the page takes the phone's language (a Russian-locale phone shows a
+     * Kazakh app's pages in Russian), its light theme, and asks again for what the app's onboarding already asked
+     * («Менің жолым» wants the course). Meant for document start, before the site reads the state. Only these fields
+     * are touched: a profile field the app has no value for is not written (the site's own value stays), and
+     * `onboarded` is only ever set to true. The profile goes in as JSON ([jsValue]), never pasted into the script as
+     * text; a legacy 'studygo.v1' state is carried over the way the site itself reads it.
+     */
+    fun prefsJs(lang: String, dark: Boolean, profile: WebProfile = WebProfile(), onboarded: Boolean = false): String {
         val l = if (lang in setOf("kk", "ru", "en")) lang else "kk"
         val t = if (dark) "dark" else "light"
         return "(function(){try{var k='studenthub.v1',ls=window.localStorage,raw=ls.getItem(k)||ls.getItem('studygo.v1'),s={};" +
             "try{s=JSON.parse(raw||'{}')||{};}catch(e){s={};}if(typeof s!=='object'||Array.isArray(s))s={};" +
-            "if(s.lang!=='$l'||s.theme!=='$t'||!ls.getItem(k)){s.lang='$l';s.theme='$t';ls.setItem(k,JSON.stringify(s));}}catch(e){}})();"
+            "var ch=!ls.getItem(k),p=" + jsValue(profile.json()) + ",q=s.profile;" +
+            "if(s.lang!=='$l'){s.lang='$l';ch=true;}if(s.theme!=='$t'){s.theme='$t';ch=true;}" +
+            (if (onboarded) "if(s.onboarded!==true){s.onboarded=true;ch=true;}" else "") +
+            "if(!q||typeof q!=='object'||Array.isArray(q))q={};" +
+            "for(var f in p){if(q[f]!==p[f]){q[f]=p[f];ch=true;}}" +
+            "if(ch){s.profile=q;ls.setItem(k,JSON.stringify(s));}}catch(e){}})();"
     }
 
     /**
@@ -302,14 +389,14 @@ object WebLinks {
      * the site's own scripts run. [url] is quoted as a JS string with every character outside [A-Za-z0-9/:.?=&%_~-]
      * escaped, so no URL can close the string or the <script>.
      */
-    fun bootHtml(url: String, lang: String, dark: Boolean): String {
+    fun bootHtml(url: String, lang: String, dark: Boolean, profile: WebProfile = WebProfile(), onboarded: Boolean = false): String {
         val q = buildString {
             for (ch in url) {
                 if (ch.isLetterOrDigit() && ch.code < 128 || ch in "/:.?=&%_~-") append(ch)
                 else { append("\\u"); append(ch.code.toString(16).padStart(4, '0')) }
             }
         }
-        return "<!doctype html><meta charset=utf-8><script>" + prefsJs(lang, dark) + "location.replace('" + q + "');</script>"
+        return "<!doctype html><meta charset=utf-8><script>" + prefsJs(lang, dark, profile, onboarded) + "location.replace('" + q + "');</script>"
     }
 
     /** the page title without the site suffix ("Кесте · SIVA" -> "Кесте"); "" for an address shown as the title */
@@ -344,6 +431,7 @@ fun WebScreen(
     onNativePath: (String) -> Boolean = { false },
     api: Api = koinInject(),
     tokens: TokenStore = koinInject(),
+    prefs: Prefs = koinInject(),
 ) {
     val platform = LocalPlatform.current
     val lang = LocalLang.current
@@ -355,7 +443,9 @@ fun WebScreen(
     val nativePath by rememberUpdatedState(onNativePath)
     val startPath = WebLinks.pathOf(url) ?: ""
     val session = remember(url, lang) {
-        WebSession(origin, { tokens.set(it) }, { platform.openUrl(it) }, { signIn() }, lang.serverLang, { nativePath(it) }, startPath)
+        val p = prefs.value
+        WebSession(origin, { tokens.set(it) }, { platform.openUrl(it) }, { signIn() }, lang.serverLang, { nativePath(it) }, startPath,
+            WebLinks.WebProfile(p.name, p.spec, p.course, p.city), p.onboarded, { tokens.get() != null })
     }
     // recomposed on sign-in and sign-out; the value itself is read from the store
     val signedIn by tokens.signedIn.collectAsState()

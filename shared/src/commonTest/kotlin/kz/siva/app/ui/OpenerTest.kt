@@ -10,6 +10,7 @@ import kz.siva.app.net.AppConfig
 import kz.siva.app.net.Content
 import kz.siva.app.net.MeResp
 import kz.siva.app.net.User
+import kz.siva.app.ui.web.SIGN_IN_DEBOUNCE_MS
 import kz.siva.app.ui.web.WebLinks
 import kz.siva.app.ui.web.WebSession
 import kz.siva.app.ui.web.WebState
@@ -420,6 +421,35 @@ class WebLinksTest {
         assertEquals(null, st.tokenChange("t1"))
         assertEquals(false, st.tokenChange("t2"), "a refreshed session: put quietly")
         assertEquals(true, st.tokenChange(null), "signed out: expire and reload")
+    }
+
+    @Test fun telegramWidgetIsRecognised() {
+        assertTrue(WebLinks.isTelegramLogin("https://telegram.org/js/telegram-widget.js?22"))
+        assertTrue(WebLinks.isTelegramLogin("https://oauth.telegram.org/embed/siva_bot?origin=https%3A%2F%2Fs.kz&size=large"))
+        assertTrue(WebLinks.isTelegramLogin("https://oauth.telegram.org/auth?bot_id=1&origin=x"))
+        assertTrue(!WebLinks.isTelegramLogin("https://telegram.org/"))
+        assertTrue(!WebLinks.isTelegramLogin("https://t.me/siva_bot"))
+        assertTrue(!WebLinks.isTelegramLogin("http://oauth.telegram.org/embed/x"))
+        assertTrue(!WebLinks.isTelegramLogin("https://oauth.telegram.org.evil.tld/embed/x"))
+        assertTrue(!WebLinks.isTelegramLogin("https://oauth.telegram.org:8443/embed/x"))
+        assertTrue(!WebLinks.isTelegramLogin("https://evil.tld/js/telegram-widget.js"))
+    }
+
+    /** the widget's script and frame (any frame) open the native sign-in once when signed out; never load; signed in: dropped */
+    @Test fun telegramWidgetOpensNativeSignIn() {
+        var signIns = 0
+        var t = 10_000L
+        var signedIn = false
+        val s = WebSession(base, {}, {}, { signIns++ }, "kk", signedIn = { signedIn }, now = { t })
+        assertTrue(!s.route("https://telegram.org/js/telegram-widget.js?22", mainFrame = false))
+        assertTrue(!s.route("https://oauth.telegram.org/embed/siva_bot?origin=x", mainFrame = false))
+        assertEquals(1, signIns, "script + frame of one widget: one sign-in")
+        t += SIGN_IN_DEBOUNCE_MS + 1
+        assertTrue(!s.route("https://oauth.telegram.org/auth?bot_id=1", mainFrame = true))
+        assertEquals(2, signIns, "asked again later: opens again")
+        signedIn = true; t += SIGN_IN_DEBOUNCE_MS + 1
+        assertTrue(!s.route("https://oauth.telegram.org/embed/siva_bot", mainFrame = false))
+        assertEquals(2, signIns, "signed in: linking Telegram is not possible in the app, dropped")
     }
 
     @Test fun googleSignInGoesNative() {

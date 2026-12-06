@@ -173,6 +173,7 @@ class IosWebCookies : WebCookies {
         }
     }
 
+    @OptIn(ExperimentalForeignApi::class)
     /** account deletion: every kind of website data of the default store, then the session held now (none, normally) */
     override fun clearAll(origin: String, token: () -> String?, done: () -> Unit) {
         val host = WebLinks.hostOf(origin)

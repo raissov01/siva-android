@@ -147,6 +147,9 @@ class GradesStore(private val settings: Settings) {
         _sim.value = emptyGpaSim(); _ui.value = GpaUi()
     }
 
+    fun hintSeen(): Boolean = settings.getBoolean(K_HINT, false)
+    fun markHintSeen() = settings.putBoolean(K_HINT, true)
+
     /** drop the saved Platonus copy only (the session ended or another account signed in) */
     fun dropPlCache() = settings.remove(K_PL)
 
@@ -159,6 +162,7 @@ class GradesStore(private val settings: Settings) {
         private const val K_UI = "grades.gpaui.v1"
         private const val K_TYPED = "grades.typed.v1:"
         private const val K_PL = "grades.platonus.v1"
+        private const val K_HINT = "grades.sesscalc.hint.v1"
     }
 }
 

@@ -239,7 +239,7 @@ class QuizViewModelsTest {
         assertNull(vm.ui.value.result!!.attemptId)
         script.answer(body = res("play.json"))
         vm.retryWrong()
-        await { vm.ui.value.run != null }
+        await { !vm.ui.value.busy && vm.ui.value.result == null && vm.ui.value.run != null }
         assertEquals(listOf(2L), vm.ui.value.run!!.questions.map { it.id }, "only the wrong one of the guest result")
     }
 

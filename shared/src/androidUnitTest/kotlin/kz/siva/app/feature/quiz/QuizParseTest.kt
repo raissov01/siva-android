@@ -35,7 +35,8 @@ class QuizParseTest {
 
     @Test fun playViewHasEveryTypeAndNoKeys() {
         val p = ApiJson.decodeFromString(QuizPlay.serializer(), res("play.json"))
-        assertEquals(QuestionType.ALL, p.questions.map { it.type })
+        assertEquals(QuestionType.ALL.toSet(), p.questions.map { it.type }.toSet())
+        assertEquals(12, p.questions.size)
         val byType = p.questions.associateBy { it.type }
         assertEquals(listOf("3", "4", "5"), byType.getValue("mcq").options)
         assertTrue(byType.getValue("mcq_multi").multi)

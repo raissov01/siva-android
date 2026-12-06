@@ -20,13 +20,33 @@ interface WebCookies {
     fun clearSession(origin: String)
 
     /**
-     * Everything the web views keep for the site: all cookies, localStorage (the site's 'studenthub.v1' with its chat
-     * and profile), IndexedDB ('studenthub-study'), caches. The session ended or the account was deleted: the next
-     * person on the phone must not open the previous one's pages.
+     * A session ended (sign-out, a 401, another account): exactly what the site's own sign-out forgets
+     * (lib/account.ts clearLocalSession: its tickets, its saved reads 'siva.read.*', the cookie-owner mark; the server
+     * drops the sh_session cookie), run as [kz.siva.app.ui.web.WebLinks.ACCOUNT_CLEAR_JS] in a page of the site
+     * origin. The site's device state stays, as the site keeps it: localStorage 'studenthub.v1' (profile, chat),
+     * IndexedDB 'studenthub-study' (notes, cards). Then [token], read at that moment, is put as sh_session (none: an
+     * expired one), so the clear never takes the live session with it; then [done], on the main thread.
      */
-    fun clearAll(origin: String) = clearSession(origin)
+    fun clearAccount(origin: String, token: () -> String?, done: () -> Unit) { clearSession(origin); done() }
+
+    /**
+     * Account deletion: every kind of data the web views keep for the site (all cookies, localStorage, IndexedDB,
+     * caches); then [token] is put back as in [clearAccount], then [done], on the main thread.
+     */
+    fun clearAll(origin: String, token: () -> String?, done: () -> Unit) = clearAccount(origin, token, done)
 
     object None : WebCookies { override fun clearSession(origin: String) {} }
+}
+
+/**
+ * The order of a clear of the site's data: the live in-app web views go first (their pages' scripts would write the
+ * old state back), the clear runs, and only after its `done` are web views built and loaded again
+ * ([kz.siva.app.ui.web.WebViews]).
+ */
+fun interface WebGate {
+    fun clear(run: (done: () -> Unit) -> Unit)
+
+    companion object { val Direct = WebGate { run -> run {} } }
 }
 
 /** build facts the app shell passes in (Android BuildConfig, iOS Info.plist) */

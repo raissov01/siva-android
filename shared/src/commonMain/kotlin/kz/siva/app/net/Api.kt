@@ -21,6 +21,8 @@ import kotlinx.serialization.json.JsonElement
 /** Where the session token lives: Android Keystore / iOS Keychain; a fake in tests. */
 interface TokenStore {
     val signedIn: StateFlow<Boolean>
+    /** the token itself: changes on sign-in, sign-out, a sliding refresh and an account switch inside a web page */
+    val token: StateFlow<String?>
     fun get(): String?
     fun set(token: String?)
 }

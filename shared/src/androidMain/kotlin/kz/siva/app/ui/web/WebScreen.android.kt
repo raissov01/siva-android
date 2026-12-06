@@ -108,7 +108,8 @@ actual fun PlatformWebView(state: WebState, session: WebSession, appToken: Strin
             (web.context as? MutableContextWrapper)?.baseContext = ctx.applicationContext
         }
     }
-    AndroidView({ (web.parent as? ViewGroup)?.removeView(web); web }, modifier)
+    // a clear of the site's data replaces the view: the factory runs again for the new one
+    androidx.compose.runtime.key(web) { AndroidView({ (web.parent as? ViewGroup)?.removeView(web); web }, modifier) }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -179,7 +180,7 @@ private class SivaWebClient(private val state: WebState, private val session: We
     /** the page signed in or out (or the server slid the session): keep the app's token store in step */
     private fun syncSession() {
         val now = WebLinks.sessionOf(CookieManager.getInstance().getCookie(session.origin))
-        if (now != state.webToken) { state.webToken = now; session.onToken(now) }
+        if (state.cookieSeen(now)) session.onToken(now)
     }
 }
 

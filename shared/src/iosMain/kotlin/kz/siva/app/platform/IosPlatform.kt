@@ -56,6 +56,19 @@ import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 import kz.siva.app.ui.web.WebLinks
 import kz.siva.app.ui.web.sessionCookies
+import kz.siva.app.ui.web.putSession
+import kotlinx.cinterop.ObjCSignatureOverride
+import platform.CoreGraphics.CGRectMake
+import platform.Foundation.NSError
+import platform.WebKit.WKNavigation
+import platform.WebKit.WKNavigationDelegateProtocol
+import platform.WebKit.WKWebView
+import platform.WebKit.WKWebViewConfiguration
+import platform.darwin.DISPATCH_TIME_NOW
+import platform.darwin.NSEC_PER_SEC
+import platform.darwin.NSObject
+import platform.darwin.dispatch_after
+import platform.darwin.dispatch_time
 import platform.Foundation.CFBridgingRelease
 import platform.Foundation.CFBridgingRetain
 
@@ -68,6 +81,7 @@ class KeychainTokenStore : TokenStore {
     private val service = "kz.siva.app.session"
     private var cached: String? = read()
     override val signedIn = MutableStateFlow(cached != null)
+    override val token = MutableStateFlow(cached)
     override fun get(): String? = cached
 
     override fun set(token: String?) {
@@ -76,6 +90,7 @@ class KeychainTokenStore : TokenStore {
         delete()
         if (!token.isNullOrEmpty()) write(token)
         signedIn.value = !token.isNullOrEmpty()
+        this.token.value = token?.takeIf { it.isNotEmpty() }
     }
 
     private fun base(): MutableMap<Any?, Any?> = mutableMapOf(kSecClass to kSecClassGenericPassword, kSecAttrService to service, kSecAttrAccount to "sh_session")
@@ -127,12 +142,69 @@ class IosWebCookies : WebCookies {
         }
     }
 
-    /** the app's web views only ever show the site: every kind of website data of the default store goes */
-    override fun clearAll(origin: String) {
+    /**
+     * What the site's sign-out forgets ([WebLinks.ACCOUNT_CLEAR_JS]), run in a throwaway WKWebView on an empty document
+     * of the site origin (loadHTMLString with the origin as base URL: no request), then the session held now. At most
+     * [TIMEOUT_S] seconds: a web view that never finishes must not hold the web screens back.
+     */
+    @OptIn(ExperimentalForeignApi::class)
+    override fun clearAccount(origin: String, token: () -> String?, done: () -> Unit) {
+        val host = WebLinks.hostOf(origin)
+        val secure = origin.startsWith("https://")
         dispatch_async(dispatch_get_main_queue()) {
-            WKWebsiteDataStore.defaultDataStore().removeDataOfTypes(WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince = NSDate.distantPast) {}
+            val store = WKWebsiteDataStore.defaultDataStore()
+            val w = WKWebView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0), configuration = WKWebViewConfiguration().also { it.websiteDataStore = store })
+            var finished = false
+            lateinit var del: ClearDelegate
+            fun finish() {
+                if (finished) return
+                finished = true
+                w.navigationDelegate = null
+                w.stopLoading()
+                running.remove(del)
+                putSession(store.httpCookieStore, host, secure, token(), done)
+            }
+            del = ClearDelegate(w) { finish() }
+            // the web view holds its delegate weakly
+            running.add(del)
+            w.navigationDelegate = del
+            w.loadHTMLString(WebLinks.BLANK_HTML, baseURL = NSURL.URLWithString("$origin/"))
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, TIMEOUT_S * NSEC_PER_SEC.toLong()), dispatch_get_main_queue()) { finish() }
         }
     }
+
+    /** account deletion: every kind of website data of the default store, then the session held now (none, normally) */
+    override fun clearAll(origin: String, token: () -> String?, done: () -> Unit) {
+        val host = WebLinks.hostOf(origin)
+        val secure = origin.startsWith("https://")
+        dispatch_async(dispatch_get_main_queue()) {
+            val store = WKWebsiteDataStore.defaultDataStore()
+            store.removeDataOfTypes(WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince = NSDate.distantPast) {
+                putSession(store.httpCookieStore, host, secure, token(), done)
+            }
+        }
+    }
+
+    private companion object {
+        const val TIMEOUT_S = 5L
+        /** the throwaway web views' delegates until they finish */
+        val running = mutableSetOf<Any>()
+    }
+}
+
+/** runs [WebLinks.ACCOUNT_CLEAR_JS] once the empty document of the site origin has loaded; [finish] on success or failure */
+@OptIn(ExperimentalForeignApi::class)
+private class ClearDelegate(private val w: WKWebView, private val finish: () -> Unit) : NSObject(), WKNavigationDelegateProtocol {
+    @ObjCSignatureOverride
+    override fun webView(webView: WKWebView, didFinishNavigation: WKNavigation?) {
+        w.evaluateJavaScript(WebLinks.ACCOUNT_CLEAR_JS) { _, _ -> finish() }
+    }
+
+    @ObjCSignatureOverride
+    override fun webView(webView: WKWebView, didFailNavigation: WKNavigation?, withError: NSError) = finish()
+
+    @ObjCSignatureOverride
+    override fun webView(webView: WKWebView, didFailProvisionalNavigation: WKNavigation?, withError: NSError) = finish()
 }
 
 @OptIn(ExperimentalForeignApi::class)

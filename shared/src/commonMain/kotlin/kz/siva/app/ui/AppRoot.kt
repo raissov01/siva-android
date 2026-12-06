@@ -94,8 +94,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kz.siva.app.data.AccountRepository
 import kz.siva.app.data.ContentRepository
 import kz.siva.app.ui.components.SIcon
@@ -142,10 +140,9 @@ class RootViewModel(
         content.refreshQuietly()
         // whatever ends the session (or switches the account), the previous account's data leaves the device
         janitor.watch(viewModelScope)
-        // signed in or out (also inside a web page, whose session is written back to the token store): reload /api/me
-        viewModelScope.launch {
-            account.signedIn.drop(1).distinctUntilChanged().collect { runCatching { account.refreshMe() } }
-        }
+        // signed in, out or as someone else (also inside a web page, whose session is written back to the token store):
+        // reload /api/me, so the account the screens and the janitor see is the token's own
+        account.followToken(viewModelScope)
         viewModelScope.launch { if (account.signedIn.value) runCatching { account.refreshMe() } }
     }
 }

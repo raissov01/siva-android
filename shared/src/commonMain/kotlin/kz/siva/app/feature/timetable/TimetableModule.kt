@@ -14,11 +14,8 @@ val timetableFeatureModule = module {
         TimetableRepository(
             api = get(),
             user = object : UserIdSource {
-                override suspend fun userId(): Long? {
-                    if (!account.signedIn.value) return null
-                    val known = account.me.value?.user
-                    return (known ?: account.refreshMe().user)?.id
-                }
+                // the known account only when it was answered for the token held now (a web page may have switched it)
+                override suspend fun userId(): Long? = account.userId()
             },
             settings = get(),
             now = ::nowMs,

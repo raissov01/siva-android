@@ -28,6 +28,8 @@ class SessionJanitor(
     private val accountCaches: List<() -> Unit>,
     /** the device-only study and chat data, cleared only when the account is deleted */
     private val deviceCaches: List<() -> Unit>,
+    /** the in-app web views: torn down before the site's data is cleared, built again after ([kz.siva.app.ui.web.WebViews]) */
+    private val webViews: kz.siva.app.platform.WebGate = kz.siva.app.platform.WebGate.Direct,
 ) {
     /** the account id whose data the device holds; 0 = none (or not confirmed yet) */
     val owner: Long get() = kv.getLong(OWNER_KEY, 0L)
@@ -55,17 +57,22 @@ class SessionJanitor(
         if (was != id) kv.putLong(OWNER_KEY, id)
     }
 
-    /** an account's data: its caches and the site's data in the web views */
+    /** an account's data: its caches and what the site's own sign-out forgets in the web views; the session held at
+        the end of the clear (another account's, after a switch) is put back */
     fun accountData() {
         epoch++
         for (c in accountCaches) runCatching { c() }
-        web.clearAll(origin())
+        val o = origin()
+        webViews.clear { done -> web.clearAccount(o, { tokens.get() }, done) }
     }
 
-    /** account deletion: everything of [accountData], plus the study tools and the AI chat history */
+    /** account deletion: the account's caches, the study tools and the AI chat history, all of the site's web data */
     fun deviceData() {
-        accountData()
+        epoch++
+        for (c in accountCaches) runCatching { c() }
         for (c in deviceCaches) runCatching { c() }
+        val o = origin()
+        webViews.clear { done -> web.clearAll(o, { tokens.get() }, done) }
         kv.remove(OWNER_KEY)
     }
 

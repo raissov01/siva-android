@@ -5,8 +5,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class FakeTokens(initial: String? = null) : TokenStore {
     private var t: String? = initial
     override val signedIn = MutableStateFlow(initial != null)
+    override val token = MutableStateFlow(initial)
     override fun get() = t
-    override fun set(token: String?) { t = token; signedIn.value = token != null }
+    override fun set(token: String?) { t = token; signedIn.value = token != null; this.token.value = token }
 }
 
 class FakeEnv(override val baseUrl: String, override val serverLang: String = "kk") : ApiEnv

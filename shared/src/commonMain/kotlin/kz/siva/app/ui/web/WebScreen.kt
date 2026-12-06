@@ -74,6 +74,17 @@ class WebState(val url: String) {
     fun reload() { error = null; loading = true; reloadTick++ }
 
     /**
+     * After a page load the view's cookie store holds [now] as sh_session: true = a change made by the page (signed in,
+     * out, or as someone else), to be written to the app. While the site's data is being cleared ([WebViews.clearing])
+     * the cookie may be missing for a moment: that is never read as a sign-out.
+     */
+    internal fun cookieSeen(now: String?, clearing: Boolean = WebViews.clearing): Boolean {
+        if (clearing || now == webToken) return false
+        webToken = now
+        return true
+    }
+
+    /**
      * The app's token changed while the view is alive (native sign-in, sign-out): what to do with the view's cookie.
      * null = nothing; false = put the new value quietly (a refreshed session); true = put it and reload (signed in or out).
      */
@@ -101,12 +112,51 @@ class WebHolder : ViewModel() {
     /** objects the view only references weakly (iOS delegates) */
     internal var keep: List<Any> = emptyList()
     internal var release: (() -> Unit)? = null
+    /** bumped by [reset]: the screen takes a new [WebState] and builds a new view */
+    var generation by mutableStateOf(0)
+        private set
+
+    init { WebViews.add(this) }
 
     fun stateFor(url: String): WebState = state?.takeIf { it.url == url } ?: WebState(url).also { drop(); state = it }
 
     private fun drop() { release?.invoke(); release = null; view = null; keep = emptyList() }
 
-    override fun onCleared() { drop(); state = null }
+    /** the view and its page go (no script of it runs any more); the screen builds a fresh one when shown */
+    internal fun reset() { drop(); state = null; generation++ }
+
+    override fun onCleared() { drop(); state = null; WebViews.remove(this) }
+}
+
+/**
+ * The in-app web views alive now (every [WebHolder], shown or kept for a back-stack entry) and the gate a clear of the
+ * site's data goes through ([kz.siva.app.platform.WebGate]): first every view is destroyed with its page, so no script
+ * of the old session writes its state back; then the clear runs; until it calls `done`, [clearing] is true and no web
+ * view is built or loaded. Main thread only.
+ */
+object WebViews : kz.siva.app.platform.WebGate {
+    private val holders = mutableListOf<WebHolder>()
+    private var running = 0
+    /** a clear of the site's data is running: web screens wait (no view, no load, no cookie read) */
+    var clearing by mutableStateOf(false)
+        private set
+
+    internal fun add(h: WebHolder) { holders += h }
+    internal fun remove(h: WebHolder) { holders -= h }
+
+    override fun clear(run: (done: () -> Unit) -> Unit) {
+        running++
+        clearing = true
+        for (h in holders.toList()) h.reset()
+        var finished = false
+        run {
+            if (!finished) {
+                finished = true
+                running--
+                if (running == 0) clearing = false
+            }
+        }
+    }
 }
 
 /** what the platform view needs to know about the site, and where its navigations lead */
@@ -332,6 +382,20 @@ object WebLinks {
     /** a sub-frame (iframe) may load the web's ordinary content schemes; it is never sent outside */
     fun frameMayLoad(url: String): Boolean = schemeOf(url) in setOf("https", "http", "about", "blob", "data")
 
+    /**
+     * What the site's own sign-out forgets on the device (lib/account.ts clearLocalSession → forget, publishCookieOwner(0);
+     * lib/tickets.ts TICKETS_KEY, lib/offline.ts READ_PREFIX, COOKIE_OWNER), as a fixed script for a page of the site
+     * origin: the saved reads 'siva.read.*', the tickets 'studenthub.tickets', the cookie-owner mark set to '0'. The
+     * site's device state ('studenthub.v1', IndexedDB 'studenthub-study') is not touched. Nothing is pasted into it.
+     */
+    const val ACCOUNT_CLEAR_JS =
+        "(function(){try{var ls=window.localStorage,k=[],i,n;for(i=0;i<ls.length;i++){n=ls.key(i);" +
+            "if(n&&n.indexOf('siva.read.')===0)k.push(n);}k.push('studenthub.tickets');" +
+            "for(i=0;i<k.length;i++)ls.removeItem(k[i]);ls.setItem('studenthub.cookieOwner','0');}catch(e){}})();"
+
+    /** the empty document of the site origin [ACCOUNT_CLEAR_JS] runs in (loaded with the origin as its base URL, no request) */
+    const val BLANK_HTML = "<!doctype html><meta charset=utf-8><title></title>"
+
     /** the value of sh_session in a Cookie header line ("a=1; sh_session=xyz; b=2"), null when absent or empty */
     fun sessionOf(cookieHeader: String?): String? = cookieHeader?.split(';')?.map { it.trim() }
         ?.firstOrNull { it.startsWith(Api.COOKIE + "=") }?.removePrefix(Api.COOKIE + "=")?.takeIf { it.isNotEmpty() }
@@ -476,7 +540,8 @@ fun WebScreen(
     val origin = api.baseUrl.trimEnd('/')
     val url = origin + (if (path.startsWith("/")) path else "/$path")
     val holder: WebHolder = viewModel(key = "web:$url") { WebHolder() }
-    val state = remember(holder, url) { holder.stateFor(url) }
+    // a clear of the site's data destroys the view (generation): a fresh state and view follow
+    val state = remember(holder, url, holder.generation) { holder.stateFor(url) }
     val signIn by rememberUpdatedState(onSignIn)
     val nativePath by rememberUpdatedState(onNativePath)
     val startPath = WebLinks.pathOf(url) ?: ""
@@ -485,17 +550,18 @@ fun WebScreen(
         WebSession(origin, { tokens.set(it) }, { platform.openUrl(it) }, { signIn() }, lang.serverLang, { nativePath(it) }, startPath,
             WebLinks.WebProfile(p.name, p.spec, p.course, p.city), p.onboarded, { tokens.get() != null })
     }
-    // recomposed on sign-in and sign-out; the value itself is read from the store
-    val signedIn by tokens.signedIn.collectAsState()
-    val appToken = remember(signedIn) { tokens.get() }
+    // the token itself, not only signed in or out: after an account switch a new view must start with the new session
+    val appToken by tokens.token.collectAsState()
     PlatformBackHandler(enabled = state.canGoBack) { state.goBack() }
     Column(Modifier.fillMaxSize().background(Siva.c.bg).testTag("web")) {
         if (header != null) header()
         else TopBar(state.title.ifBlank { title }.ifBlank { lang.l(WebLinks.fallbackTitle(startPath)) },
             onBack = { if (!state.goBack()) onBack?.invoke() })
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            PlatformWebView(state, session, appToken, holder, Modifier.fillMaxSize())
-            if (state.loading && state.error == null) {
+            // while the site's data is being cleared no view is built (it would load the old state or read no cookie)
+            val clearing = WebViews.clearing
+            if (!clearing) PlatformWebView(state, session, appToken, holder, Modifier.fillMaxSize())
+            if (clearing || state.loading && state.error == null) {
                 LinearProgressIndicator(
                     progress = { state.progress.coerceIn(0.05f, 1f) },
                     modifier = Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopCenter).testTag("web-loading"),

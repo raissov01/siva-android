@@ -95,7 +95,12 @@ actual fun PlatformWebView(state: WebState, session: WebSession, appToken: Strin
                 holder.view = w
                 // the view holds its delegates weakly: the holder keeps them alive
                 holder.keep = listOf(nav, ui)
-                holder.release = { w.stopLoading(); w.navigationDelegate = null; w.UIDelegate = null; w.removeFromSuperview() }
+                // the page goes with the view: an empty document replaces it, so none of its scripts runs any more
+                holder.release = {
+                    w.navigationDelegate = null; w.UIDelegate = null; w.stopLoading()
+                    w.loadHTMLString("", baseURL = null)
+                    w.removeFromSuperview()
+                }
             }
         }
     }
@@ -127,7 +132,8 @@ actual fun PlatformWebView(state: WebState, session: WebSession, appToken: Strin
         if (state.reloadTick > state.reloadDone) { state.reloadDone = state.reloadTick; web.reload() }
     }
     DisposableEffect(web) { onDispose { web.removeFromSuperview() } }
-    UIKitView(factory = { web.removeFromSuperview(); web }, modifier = modifier)
+    // a clear of the site's data replaces the view: the factory runs again for the new one
+    androidx.compose.runtime.key(web) { UIKitView(factory = { web.removeFromSuperview(); web }, modifier = modifier) }
 }
 
 private fun request(url: String, lang: String): NSMutableURLRequest {
@@ -141,17 +147,19 @@ internal fun sessionCookies(all: List<*>?, host: String): List<NSHTTPCookie> =
     all.orEmpty().filterIsInstance<NSHTTPCookie>().filter { it.name == "sh_session" && it.domain.trimStart('.').equals(host, true) }
 
 /** the token as the page's sh_session (host-only, HttpOnly, SameSite=Lax, Secure on https); null: any old one removed */
-internal fun putSession(store: WKHTTPCookieStore, s: WebSession, token: String?, then: () -> Unit) {
+internal fun putSession(store: WKHTTPCookieStore, s: WebSession, token: String?, then: () -> Unit) = putSession(store, s.host, s.secure, token, then)
+
+internal fun putSession(store: WKHTTPCookieStore, host: String, secure: Boolean, token: String?, then: () -> Unit) {
     store.getAllCookies { all ->
-        val old = sessionCookies(all, s.host)
+        val old = sessionCookies(all, host)
         fun add() {
             if (token.isNullOrEmpty()) { then(); return }
             val props = mutableMapOf<Any?, Any?>(
-                NSHTTPCookieName to "sh_session", NSHTTPCookieValue to token, NSHTTPCookieDomain to s.host, NSHTTPCookiePath to "/",
+                NSHTTPCookieName to "sh_session", NSHTTPCookieValue to token, NSHTTPCookieDomain to host, NSHTTPCookiePath to "/",
                 // no public constant for HttpOnly: the property key is the attribute name
                 "HttpOnly" to "TRUE", NSHTTPCookieSameSitePolicy to NSHTTPCookieSameSiteLax,
             )
-            if (s.secure) props[NSHTTPCookieSecure] = "TRUE"
+            if (secure) props[NSHTTPCookieSecure] = "TRUE"
             val c = NSHTTPCookie.cookieWithProperties(props)
             if (c == null) then() else store.setCookie(c) { then() }
         }
@@ -231,7 +239,7 @@ private class SivaNavDelegate(private val state: WebState, var session: WebSessi
     private fun syncSession(webView: WKWebView) {
         webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { all ->
             val now = sessionCookies(all, session.host).firstOrNull()?.value?.takeIf { it.isNotEmpty() }
-            if (now != state.webToken) { state.webToken = now; session.onToken(now) }
+            if (state.cookieSeen(now)) session.onToken(now)
         }
     }
 }

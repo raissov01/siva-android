@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -99,16 +102,47 @@ class AccountRepository(private val api: Api, private val tokens: TokenStore, pr
     /** null = not loaded yet; MeResp(user = null) = signed out */
     val me: StateFlow<MeResp?> = _me.asStateFlow()
     val signedIn: StateFlow<Boolean> get() = tokens.signedIn
+    /** the token [me] was answered for: another token (a web page switched the account) makes [me] unknown for it */
+    @kotlin.concurrent.Volatile private var meToken: String? = null
 
+    /**
+     * GET /api/me. Its answer is kept only when the token did not change while it was asked: the change may be this
+     * answer's own sliding refresh, or another account signing in inside a web page; either way it is asked again with
+     * the new token (at most twice more), so [me] never holds one account while the token is another's. «No user» signs
+     * out only the token the question was asked with.
+     */
     suspend fun refreshMe(): MeResp {
-        val r = ApiJson.decodeFromString(MeResp.serializer(), api.get("/api/me"))
-        if (r.user == null) tokens.set(null)
-        _me.value = r
+        var r = MeResp()
+        repeat(3) {
+            val sent = tokens.get()
+            r = ApiJson.decodeFromString(MeResp.serializer(), api.get("/api/me"))
+            if (tokens.get() == sent) {
+                if (r.user == null) tokens.set(null)
+                meToken = tokens.get()
+                _me.value = r
+                return r
+            }
+        }
         return r
+    }
+
+    /** /api/me again whenever the token VALUE changes (sign-in, sign-out, an account switch inside a web page), until [scope] ends */
+    fun followToken(scope: CoroutineScope) {
+        scope.launch {
+            tokens.token.drop(1).distinctUntilChanged().collectLatest { runCatching { refreshMe() } }
+        }
+    }
+
+    /** the account of the token held now: the known answer when it is for this token, else /api/me (throws when offline) */
+    suspend fun userId(): Long? {
+        if (!tokens.signedIn.value) return null
+        _me.value?.takeIf { meToken == tokens.get() }?.let { return it.user?.id }
+        return refreshMe().user?.id
     }
 
     private fun session(body: String): MeResp {
         val r = ApiJson.decodeFromString(MeResp.serializer(), body)
+        meToken = tokens.get()
         _me.value = r.copy(inboxUnread = _me.value?.inboxUnread ?: 0)
         return r
     }

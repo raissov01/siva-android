@@ -18,6 +18,7 @@ class AndroidTokenStore(ctx: Context) : TokenStore {
     private val prefs = ctx.getSharedPreferences("siva.session", Context.MODE_PRIVATE)
     @Volatile private var cached: String? = runCatching { decrypt(prefs.getString(KEY_TOKEN, null)) }.getOrNull()
     override val signedIn = MutableStateFlow(cached != null)
+    override val token = MutableStateFlow(cached)
 
     override fun get(): String? = cached
 
@@ -28,6 +29,7 @@ class AndroidTokenStore(ctx: Context) : TokenStore {
         if (token.isNullOrEmpty()) prefs.edit().remove(KEY_TOKEN).apply()
         else prefs.edit().putString(KEY_TOKEN, encrypt(token)).apply()
         signedIn.value = !token.isNullOrEmpty()
+        this.token.value = token?.takeIf { it.isNotEmpty() }
     }
 
     private fun key(): SecretKey {

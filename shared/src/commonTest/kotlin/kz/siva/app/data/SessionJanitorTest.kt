@@ -25,7 +25,8 @@ class SessionJanitorTest {
     private val webCleared = mutableListOf<String>()
     private val web = object : WebCookies {
         override fun clearSession(origin: String) {}
-        override fun clearAll(origin: String) { webCleared += origin }
+        override fun clearAccount(origin: String, token: () -> String?, done: () -> Unit) { webCleared += origin; done() }
+        override fun clearAll(origin: String, token: () -> String?, done: () -> Unit) { webCleared += "all:$origin"; done() }
     }
     private val j = SessionJanitor(tokens, me, kv, { "https://s.kz" }, web, listOf({ account++ }), listOf({ device++ }))
 
@@ -149,6 +150,7 @@ class SessionJanitorTest {
         j.deviceData()
         assertEquals(1, account)
         assertEquals(1, device)
+        assertEquals(listOf("all:https://s.kz"), webCleared, "all of the site's web data, once")
         assertEquals(0L, j.owner)
     }
 }

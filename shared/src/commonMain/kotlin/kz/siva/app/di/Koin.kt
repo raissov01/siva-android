@@ -65,7 +65,7 @@ val appModule = module {
         val prefs: Prefs = get()
         val caches = SessionCaches({ get() }, { get() }, { get() }, { get() }, { get() }, { get() })
         kz.siva.app.data.SessionJanitor(get(), get<AccountRepository>().me, get(), { prefs.baseUrl }, getOrNull<WebCookies>() ?: WebCookies.None,
-            accountCaches = caches.account, deviceCaches = caches.device)
+            accountCaches = caches.account, deviceCaches = caches.device, webViews = kz.siva.app.ui.web.WebViews)
     }
     single { InboxRepository(get()) }
     single { LocalRepository(get()) }

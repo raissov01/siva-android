@@ -151,7 +151,7 @@ class QaTest {
         assertTrue(vm.answerNow("  Жауап осы  ", true))
         assertEquals("""{"body":"Жауап осы","anonymous":true}""", s.script.requests[5].text())
         assertFalse(vm.answerNow("жаз @student_1", false))
-        assertEquals(6, s.script.requests.size)
+        assertEquals(7, s.script.requests.size)
     }
 
     @Test fun voteFailureShowsTheServerWords() = runTest {

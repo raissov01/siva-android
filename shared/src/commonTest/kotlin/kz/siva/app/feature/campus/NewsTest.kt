@@ -58,7 +58,6 @@ class NewsTest {
         s.script.answer(body = """{"posts":[${post.replace("\"id\":8", "\"id\":7")}],"topics":{},"total":4}""")
         vm.moreNow()
         assertEquals("/api/campus/posts?before=8", s.path()); assertEquals(listOf(8L, 7L), vm.posts.value.map { it.id }); assertFalse(vm.hasMore.value)
-        vm.setTop(true)
     }
 
     @Test fun topFeedPagesByPageNumber() = runTest {

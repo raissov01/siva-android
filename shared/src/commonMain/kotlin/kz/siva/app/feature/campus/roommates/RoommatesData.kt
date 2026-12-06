@@ -140,6 +140,7 @@ class RoommatesHomeViewModel(private val rm: RoommatesApi, val session: CampusSe
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
 
+    internal fun filters(match: Boolean = _tab.value, kind: String = _kind.value, housing: String = _housing.value) { _tab.value = match; _kind.value = kind; _housing.value = housing }
     fun start() { if (_list.value.data == null) refresh() }
     fun setMatch(v: Boolean) { _tab.value = v; refresh() }
     fun setKind(k: String) { _kind.value = k; refresh() }

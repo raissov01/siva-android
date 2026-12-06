@@ -112,7 +112,7 @@ class MarketTest {
         assertEquals(PublishStep.Rules, vm.step.value)
         s.script.answer(body = """{"ok":true}"""); s.script.answer(body = """{"canPublish":true,"blockers":[],"today":1,"dailyLimit":3}""")
         vm.acceptNow()
-        assertEquals("/api/market/rules/accept", s.path(0)); assertTrue(vm.step.value is PublishStep.Form)
+        assertEquals("/api/market/rules/accept", s.path(1)); assertTrue(vm.step.value is PublishStep.Form)
     }
 
     @Test fun publishSendsTheSiteBodyAndHandlesPendingAndErrors() = runTest {

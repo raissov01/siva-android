@@ -3,7 +3,6 @@ package kz.siva.app.ui
 import kz.siva.app.platform.urlEncode
 import kz.siva.app.platform.argString
 import kz.siva.app.platform.testTagsAsResourceIdCompat
-import kz.siva.app.platform.urlDecode
 import kz.siva.app.platform.LocalPlatform
 import kz.siva.app.platform.LocalAppEnv
 import org.koin.compose.koinInject
@@ -47,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -155,9 +155,16 @@ object Routes {
     fun cafeMenu(id: Long) = "cafe/menu/$id"
     fun cafeOrder(id: Long) = "cafe/order/$id"
 
-    fun sections(s: String = "", t: String = "") = "sections?s=$s&t=$t"
+    fun sections(s: String = "", t: String = "") = "sections?s=" + urlEncode(s) + "&t=" + urlEncode(t)
     fun detail(ref: String) = "detail/" + urlEncode(ref)
 }
+
+/*
+ * Nav args: the route builders above percent-encode every value once (urlEncode); Navigation decodes path and query
+ * args itself, so the screens read argString as is. Decoding again would turn a literal %2B into a space.
+ */
+internal fun searchArg(e: NavBackStackEntry): String = e.argString("q").orEmpty()
+internal fun webArgs(e: NavBackStackEntry): Pair<String, String> = (e.argString("p") ?: "/").ifEmpty { "/" } to e.argString("t").orEmpty()
 
 /** the four tabs (lib/nav.ts TABS) and their root routes; «ЖИ» is the emphasised one */
 private val TAB_ROUTES = mapOf("home" to Routes.HOME, "learn" to Routes.LEARN, "ai" to Routes.AI, "all" to Routes.ALL)
@@ -188,15 +195,16 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
                         composable(Routes.LEARN) { Column { header("learn"); LearnScreen(nav) } }
                         composable(Routes.AI) { WebScreen("/ai", header = { header("ai") }) }
                         composable(Routes.ALL) { Column { header("all"); AllScreen(nav) } }
-                        composable(Routes.SEARCH, arguments = listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { e -> SearchScreen(nav, urlDecode(e.argString("q").orEmpty())) }
+                        composable(Routes.SEARCH, arguments = listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { e -> SearchScreen(nav, searchArg(e)) }
                         composable(Routes.WEB, arguments = listOf(navArgument("p") { type = NavType.StringType; defaultValue = "/" }, navArgument("t") { type = NavType.StringType; defaultValue = "" })) { e ->
-                            WebScreen(urlDecode(e.argString("p") ?: "/"), urlDecode(e.argString("t").orEmpty()), onBack = { nav.popBackStack() })
+                            val (p, t) = webArgs(e)
+                            WebScreen(p, t, onBack = { nav.popBackStack() })
                         }
                         composable(Routes.SECTIONS, arguments = listOf(navArgument("s") { type = NavType.StringType; defaultValue = "" }, navArgument("t") { type = NavType.StringType; defaultValue = "" })) { e -> SectionsScreen(nav, e.argString("s").orEmpty(), e.argString("t").orEmpty()) }
                         composable(Routes.CALENDAR) { CalendarScreen(nav) }
                         composable(Routes.INBOX) { InboxScreen(nav) }
                         composable(Routes.PROFILE) { ProfileScreen(nav) }
-                        composable(Routes.DETAIL) { e -> DetailScreen(nav, urlDecode(e.argString("ref").orEmpty())) }
+                        composable(Routes.DETAIL) { e -> DetailScreen(nav, e.argString("ref").orEmpty()) }
                         composable(Routes.TIMETABLE) { TimetableScreen(nav) }
                         composable(Routes.SIGNIN) { SignInScreen(nav) }
                         composable(Routes.CONSENT) { ConsentScreen(nav) }

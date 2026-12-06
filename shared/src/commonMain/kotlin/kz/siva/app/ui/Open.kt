@@ -69,7 +69,7 @@ object Opener {
             n == "notif" -> native(Routes.INBOX)
             n == "settings" -> native(Routes.SETTINGS)
             n == "profile" -> native(Routes.PROFILE)
-            n == "search" && prm.isEmpty() -> native(Routes.SEARCH)
+            n == "search" && prm.isEmpty() -> native(Routes.search())
             else -> web
         }
     }

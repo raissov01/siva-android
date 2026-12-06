@@ -34,6 +34,8 @@ class OpenerTest {
         assertEquals(native(Routes.PROFILE), Opener.target("profile"))
         assertEquals(native(Routes.detail("job:j1")), Opener.target("job:j1"))
         assertEquals(native(Routes.detail("opp:o2")), Opener.target("opp:o2"))
+        // a real route, not the pattern "search?q={q}"
+        assertEquals(native("search?q="), Opener.target("search"))
     }
 
     @Test fun sectionsMapToTheNativeSectionsScreen() {

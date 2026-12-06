@@ -32,6 +32,12 @@ object Nav {
         val searchOnly: Boolean = false,
         val platonus: Boolean = false,
         val social: Boolean = false,
+        /**
+         * the page is only for a signed-in student: hidden when signed out. The app's own rule: the site lists
+         * «Амбассадор» to everyone, but its /ambassador answers the «no such page» screen to a signed-out visitor
+         * (ambassador.tsx CabinetGate), so a tile there would lead nowhere.
+         */
+        val account: Boolean = false,
     )
 
     /** what decides whether a module shows */
@@ -91,7 +97,7 @@ object Nav {
         NavModule("discounts", "bonus", "tag", l("Жеңілдіктер", "Скидки", "Discounts"), l("Студенттерге арналған", "Для студентов", "For students"), OPP,
             slot = "more", section = "deals", keys = "discount скидка жеңілдік промокод"),
         NavModule("ambassador", "ambassador", "flag", l("Амбассадор", "Амбассадор", "Ambassador"), l("SIVA өкілі болу", "Стать представителем SIVA", "Become a SIVA ambassador"), OPP,
-            slot = "more", flags = listOf("ambassador"), keys = "ambassador"),
+            slot = "more", flags = listOf("ambassador"), account = true, keys = "ambassador"),
         NavModule("masters", "masters", "cap", l("Шетелде магистратура", "Магистратура за рубежом", "Master's abroad"), l("Стипендиялар, университеттер, мерзімдер", "Стипендии, университеты, сроки", "Scholarships, universities, deadlines"), OPP,
             short = l("Магистратура", "Магистратура", "Master's"), slot = "sub", inPage = "grants", keys = "masters магистратура стипендия scholarship chevening daad bolashak болашақ университет university ielts"),
         NavModule("gradintern", "grad-internships", "globe", l("Шетелде тағылымдама", "Стажировки за рубежом", "Internships abroad"), l("Бітіргеннен кейін", "После выпуска", "After graduation"), OPP,
@@ -220,6 +226,7 @@ object Nav {
             if (Pages.visiblePageTabs(page, Pages.TabEnv(c.features, c.signedIn)).isEmpty()) return false
         } else if (x.flags.isNotEmpty() && !x.flags.all { c.features[it] == true }) return false
         if (x.console && !c.console) return false
+        if (x.account && !c.signedIn) return false
         if (x.platonus && !c.platonus) return false
         if (x.social && !c.social) return false
         if (x.unless != null && c.features[x.unless] == true) return false

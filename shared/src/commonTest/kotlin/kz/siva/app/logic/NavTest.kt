@@ -44,6 +44,10 @@ class NavTest {
         assertEquals(Triple(listOf("services", "map", "clubs", "campus", "social", "feedback"), listOf("cafe", "print", "lostfound", "market", "roommates", "wellbeing"), emptyList()), menu("campus-life"))
         assertEquals(Triple(listOf("edit", "platonus", "portfolio", "saved", "notif", "settings", "privacy"), emptyList(), listOf("admin")), menu("profile"))
         assertFalse("platonus" in menu("profile", allOn.copy(platonus = false)).first)
+        // /ambassador is the site's «no such page» when signed out: no tile, no search hit
+        assertFalse("ambassador" in menu("opportunities", allOn.copy(signedIn = false)).second)
+        assertFalse(Nav.searchModules("ambassador", allOn.copy(signedIn = false)).any { it.id == "ambassador" })
+        assertTrue(Nav.searchModules("ambassador", allOn).any { it.id == "ambassador" })
         assertEquals(emptyList(), menu("profile", allOn.copy(console = false)).third)
         // a switched-off module is in neither list
         val m = Nav.hubMenu("campus-life", allOff)

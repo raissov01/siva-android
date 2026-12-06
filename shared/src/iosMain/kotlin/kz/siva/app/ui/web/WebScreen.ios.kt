@@ -38,7 +38,8 @@ import platform.WebKit.WKNavigationActionPolicy
 import platform.WebKit.WKNavigationDelegateProtocol
 import platform.WebKit.WKNavigationResponse
 import platform.WebKit.WKNavigationResponsePolicy
-import platform.WebKit.WKNavigationType
+import platform.WebKit.WKNavigationTypeLinkActivated
+import platform.WebKit.WKNavigationTypeOther
 import platform.WebKit.WKUIDelegateProtocol
 import platform.WebKit.WKUserScript
 import platform.WebKit.WKUserScriptInjectionTime
@@ -150,8 +151,8 @@ private class SivaNavDelegate(private val state: WebState, var session: WebSessi
         val main = frame == null || frame.mainFrame
         // the main frame goes outside for a tapped link, a new window, or a script/redirect; a form post or a
         // back/forward/reload to another host is only dropped
-        val outside = frame == null || action.navigationType == WKNavigationType.WKNavigationTypeLinkActivated ||
-            action.navigationType == WKNavigationType.WKNavigationTypeOther
+        val outside = frame == null || action.navigationType == WKNavigationTypeLinkActivated ||
+            action.navigationType == WKNavigationTypeOther
         if (!session.route(url, main, mayOpenOutside = outside)) {
             decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyCancel)
             return

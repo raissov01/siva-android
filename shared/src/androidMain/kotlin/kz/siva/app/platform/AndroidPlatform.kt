@@ -28,7 +28,9 @@ class AndroidPlatformActions(private val ctx: Context) : PlatformActions {
     /** false when nothing can take the intent, or the system refuses it (FileUriExposedException for file://, SecurityException) */
     private fun start(i: Intent): Boolean = try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) { false }
 
+    /** only the schemes a link may hand to the phone ([WebLinks.canOpenOutside]: https, http, mailto, tel, geo); callers pass server and user content */
     override fun openUrl(url: String) {
+        if (!WebLinks.canOpenOutside(url)) return
         if (!start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))) Toast.makeText(ctx, url, Toast.LENGTH_LONG).show()
     }
 

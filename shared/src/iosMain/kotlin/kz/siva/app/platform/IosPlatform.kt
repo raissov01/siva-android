@@ -99,7 +99,9 @@ class KeychainTokenStore : TokenStore {
 }
 
 class IosPlatformActions : PlatformActions {
+    /** only the schemes a link may hand to the phone ([WebLinks.canOpenOutside]: https, http, mailto, tel, geo); callers pass server and user content */
     override fun openUrl(url: String) {
+        if (!WebLinks.canOpenOutside(url)) return
         NSURL.URLWithString(url)?.let { UIApplication.sharedApplication.openURL(it, emptyMap<Any?, Any>(), null) }
     }
 

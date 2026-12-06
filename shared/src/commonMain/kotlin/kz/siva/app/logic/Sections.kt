@@ -57,7 +57,8 @@ object Sections {
         )),
         Section(SectionId.COURSES, l("Курстар", "Курсы", "Courses"), "book", emptyList()),
         Section(SectionId.DEALS, l("Жеңілдіктер", "Скидки", "Discounts"), "tag", listOf(
-            Tab("deals", l("Жеңілдіктер", "Скидки", "Discounts")),
+            // the site repeats the section title here, as it did for grants: the chip names whom the discounts are for
+            Tab("deals", l("Студенттерге", "Для студентов", "For students")),
             Tab("free", l("Тегін беремін", "Отдам даром", "Free to take")),
         )),
     )

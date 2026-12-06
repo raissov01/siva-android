@@ -2,6 +2,8 @@ package kz.siva.app.feature.grades
 
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.test.resetMain
 import kz.siva.app.data.AccountRepository
 import kz.siva.app.net.Api
 import kz.siva.app.net.FakeEnv
@@ -78,6 +80,17 @@ class PlatonusGateTest {
         PlatonusReader(api, AccountRepository(api, tokens), store, { true }, { 0L }).data()
         store.putPlCache(0, OK)
         assertNull(store.plCache(0))
+    }
+
+    /** the session calculator says it is not available, not «no grades this term» or «connect Platonus» */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun sessionCalculatorIsNeutralWhenOff() {
+        kotlinx.coroutines.Dispatchers.setMain(kotlinx.coroutines.test.UnconfinedTestDispatcher())
+        try {
+            val vm = SessionCalcViewModel(store, PlatonusReader(api, AccountRepository(api, tokens), store, { false }), AccountRepository(api, tokens))
+            assertEquals(CalcState.Off, vm.state.value)
+            assertTrue(script.requests.isEmpty())
+        } finally { kotlinx.coroutines.Dispatchers.resetMain() }
     }
 
     private companion object { const val OK = """{"status":"none","data":{}}""" }

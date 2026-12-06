@@ -179,6 +179,8 @@ sealed interface CalcState {
     data class Failed(val error: ApiException) : CalcState
     /** the term has no subjects in the gradebook */
     data object Empty : CalcState
+    /** the server offers no Platonus (or its config is not known): nothing was read */
+    data object Off : CalcState
     data class Ready(val book: PlGradebook, val typed: TermTyped, val showHint: Boolean) : CalcState
 }
 
@@ -196,7 +198,7 @@ class SessionCalcViewModel(
             _state.value = CalcState.Loading
             when (val r = reader.data()) {
                 PlLoad.SignedOut -> _state.value = CalcState.SignedOut
-                PlLoad.Off -> _state.value = CalcState.Empty
+                PlLoad.Off -> _state.value = CalcState.Off
                 is PlLoad.Failed -> _state.value = CalcState.Failed(r.error)
                 is PlLoad.Ok -> {
                     val book = r.data.data.gradebook?.data

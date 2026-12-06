@@ -56,6 +56,8 @@ fun SessionCalcScreen(onBack: () -> Unit, vm: SessionCalcViewModel = koinViewMod
         when (val s = st) {
             CalcState.Loading -> Loading()
             CalcState.SignedOut -> Empty(SivaIcons.Calc, tx("Platonus бағаларын көру үшін аккаунтқа кіріңіз.", "Войдите в аккаунт, чтобы видеть оценки из Platonus."), Modifier.padding(16.dp))
+            // Platonus is off on the server: a neutral line, no «connect Platonus», no «no grades this term»
+            CalcState.Off -> Empty(SivaIcons.Calc, tx("Сессия калькуляторы қазір қолжетімді емес.", "Калькулятор сессии сейчас недоступен."), Modifier.padding(16.dp).testTag("calc-off"))
             CalcState.Empty -> Empty(SivaIcons.Calc, tx("Platonus журналында бұл семестрге баға әлі жоқ. Оқытушы баға қойғанда осында өзі шығады; жоғарыдағы «Жаңарту» батырмасымен қазір тексеруге болады.", "В журнале Platonus за этот семестр оценок пока нет. Когда преподаватель поставит оценку, она появится здесь сама; проверить сейчас можно кнопкой «Обновить» выше."), Modifier.padding(16.dp))
             is CalcState.Failed -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Notice(errText(LocalLang.current, s.error), danger = true)

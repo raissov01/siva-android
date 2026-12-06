@@ -202,10 +202,7 @@ class LocalRepository(private val db: SivaDb) {
     suspend fun save(s: Saved) = db.saved().put(s)
     suspend fun unsave(ref: String) = db.saved().delete(ref)
 
-    val scores: Flow<List<ScoreEntry>> = db.scores().all()
     val apps: Flow<List<TrackedApp>> = db.apps().all()
-    suspend fun putScore(e: ScoreEntry) = db.scores().put(e)
-    suspend fun deleteScore(subject: String) = db.scores().delete(subject)
     suspend fun putApp(a: TrackedApp) = db.apps().put(a)
     suspend fun deleteApp(ref: String) = db.apps().delete(ref)
 

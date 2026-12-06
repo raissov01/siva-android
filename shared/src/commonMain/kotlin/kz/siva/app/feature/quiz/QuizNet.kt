@@ -86,4 +86,6 @@ class LiveIdentityStore {
     private val map = mutableMapOf<String, LiveIdentity>()
     fun save(i: LiveIdentity) { map[i.code] = i }
     fun read(code: String): LiveIdentity? = map[code]
+    /** signed out / account deleted: the rejoin keys of live rooms go with the account */
+    fun clear() = map.clear()
 }

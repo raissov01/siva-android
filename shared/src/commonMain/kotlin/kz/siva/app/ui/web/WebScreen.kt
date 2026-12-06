@@ -111,6 +111,10 @@ class WebSession(
     /** the site's sign-in entry was asked for: the native sign-in screen */
     val onSignIn: () -> Unit,
     val lang: String,
+    /** a same-site main-frame page other than [startPath] (path + query): true = the shell opened it natively, drop it */
+    private val onNative: (String) -> Boolean = { false },
+    /** the page this view was opened with: never handed back to the shell (no loop) */
+    private val startPath: String = "",
 ) {
     val host: String get() = WebLinks.hostOf(origin)
     val secure: Boolean get() = origin.startsWith("https://")
@@ -129,7 +133,10 @@ class WebSession(
             return false
         }
         if (!mainFrame) return WebLinks.frameMayLoad(url)
-        if (WebLinks.staysInside(url, origin)) return true
+        if (WebLinks.staysInside(url, origin)) {
+            val p = WebLinks.pathOf(url)
+            return p == null || p == startPath || !onNative(p)
+        }
         if (mayOpenOutside) openOutside(url)
         return false
     }
@@ -183,6 +190,19 @@ object WebLinks {
             else -> return null
         }
         return Origin(scheme, host.lowercase(), port)
+    }
+
+    /** path + query of an http(s) URL ("/quiz/s/ab?x=1"; "/" when it has none), no fragment; null when not http(s) */
+    fun pathOf(url: String): String? {
+        if (originOf(url) == null) return null
+        val afterSlashes = url.trim().substringAfter("//")
+        val i = afterSlashes.indexOfFirst { it == '/' || it == '?' || it == '#' || it == '\\' }
+        val rest = if (i < 0) "" else afterSlashes.substring(i).substringBefore('#')
+        return when {
+            rest.isEmpty() -> "/"
+            rest.startsWith("?") -> "/$rest"
+            else -> rest
+        }
     }
 
     /** the host of the site's base URL, for its host-only cookie ("" when the base URL is not http(s)) */
@@ -286,6 +306,8 @@ fun WebScreen(
     onBack: (() -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
     onSignIn: () -> Unit = {},
+    /** a same-site page the view is about to load (path + query): true = the shell opened it natively instead */
+    onNativePath: (String) -> Boolean = { false },
     api: Api = koinInject(),
     tokens: TokenStore = koinInject(),
 ) {
@@ -296,7 +318,11 @@ fun WebScreen(
     val holder: WebHolder = viewModel(key = "web:$url") { WebHolder() }
     val state = remember(holder, url) { holder.stateFor(url) }
     val signIn by rememberUpdatedState(onSignIn)
-    val session = remember(url, lang) { WebSession(origin, { tokens.set(it) }, { platform.openUrl(it) }, { signIn() }, lang.serverLang) }
+    val nativePath by rememberUpdatedState(onNativePath)
+    val startPath = WebLinks.pathOf(url) ?: ""
+    val session = remember(url, lang) {
+        WebSession(origin, { tokens.set(it) }, { platform.openUrl(it) }, { signIn() }, lang.serverLang, { nativePath(it) }, startPath)
+    }
     // recomposed on sign-in and sign-out; the value itself is read from the store
     val signedIn by tokens.signedIn.collectAsState()
     val appToken = remember(signedIn) { tokens.get() }

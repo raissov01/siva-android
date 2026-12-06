@@ -3,6 +3,7 @@ package kz.siva.app.ui
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kz.siva.app.feature.campus.CampusRoutes
 import kz.siva.app.logic.Nav
 import kz.siva.app.logic.WebRoutes
 import kz.siva.app.net.AppConfig
@@ -57,6 +58,84 @@ class OpenerTest {
         assertEquals(OpenTarget.Web("/grades?t=platonus"), Opener.target("grades?t=platonus"))
     }
 
+    /** feature.study: the tools page and its parts, with their parameters; the file / exam / books pages stay on the site */
+    @Test fun studyViewsOpenNatively() {
+        assertEquals(native(Routes.STUDY_TOOLS), Opener.target("tools"))
+        assertEquals(native(Routes.STUDY_TOOLS), Opener.target("materials"))
+        assertEquals(native(Routes.STUDY_TOOLS), Opener.targetOf(Nav.moduleById("tools")!!))
+        assertEquals(native(Routes.NOTES), Opener.target("notes"))
+        assertEquals(native(Routes.note("n1")), Opener.target("notes:n1"))
+        assertEquals("study/note?id=n1", Routes.note("n1"))
+        assertEquals(native(Routes.CARDS), Opener.target("cards"))
+        assertEquals(native(Routes.CARDS), Opener.target("deck:d7"))
+        assertEquals(native(Routes.CARDS), Opener.target("study"))
+        assertEquals(native(Routes.review()), Opener.target("review"))
+        assertEquals(native(Routes.review("s:физика")), Opener.target("review:s:физика"))
+        assertEquals(native(Routes.focus()), Opener.target("focus"))
+        assertEquals(native(Routes.focus("x1")), Opener.target("focus:x1"))
+        assertEquals(OpenTarget.Web("/notes?files=1"), Opener.target("notes?files=1"))
+        assertEquals(OpenTarget.Web("/exam"), Opener.target("exam"))
+        assertEquals(OpenTarget.Web("/tools?t=books"), Opener.target("tools?t=books"))
+    }
+
+    /** feature.quiz: QuizLinks.match decides every /quiz path; the editor, hosting and game mode stay on the site */
+    @Test fun quizViewsOpenNatively() {
+        assertEquals(native(Routes.quiz("/quiz")), Opener.target("quiz"))
+        assertEquals(native(Routes.quiz("/quiz?tab=history")), Opener.target("quiz?tab=history"))
+        assertEquals(native(Routes.quiz("/quiz/12")), Opener.target("quiz:12"))
+        assertEquals(native(Routes.quiz("/quiz/12/play?share=ab")), Opener.target("quiz:12/play?share=ab"))
+        assertEquals(native(Routes.quiz("/quiz/s/ab")), Opener.target("quiz:s/ab"))
+        assertEquals(native(Routes.quiz("/quiz/live/123456")), Opener.target("quiz:live/123456"))
+        assertEquals(native(Routes.quiz("/quiz/hw/CODE")), Opener.target("quiz:hw/CODE"))
+        assertEquals(native(Routes.quiz("/quiz")), Opener.targetOf(Nav.moduleById("quiz")!!))
+        assertEquals(OpenTarget.Web("/quiz/new"), Opener.target("quiz:new"))
+        assertEquals(OpenTarget.Web("/quiz/12/edit"), Opener.target("quiz:12/edit"))
+        assertEquals(OpenTarget.Web("/quiz/12/host"), Opener.target("quiz:12/host"))
+        assertEquals(OpenTarget.Web("/quiz/12/game"), Opener.target("quiz:12/game"))
+    }
+
+    /** feature.campus: one route per service, the view's parameter passed on */
+    @Test fun campusViewsOpenNatively() {
+        assertEquals(native(CampusRoutes.qa()), Opener.target("qa"))
+        assertEquals(native(CampusRoutes.qa("12")), Opener.target("qa:12"))
+        assertEquals(native(CampusRoutes.qa("s:Физика")), Opener.target("qa:s:Физика"))
+        assertEquals(native(CampusRoutes.market()), Opener.target("market"))
+        assertEquals(native(CampusRoutes.market("new")), Opener.target("market:new"))
+        assertEquals(native(CampusRoutes.roommates()), Opener.target("roommates"))
+        assertEquals(native(CampusRoutes.mentors()), Opener.target("mentors"))
+        assertEquals(native(CampusRoutes.surveys()), Opener.target("surveys"))
+        assertEquals(native(CampusRoutes.surveys("4")), Opener.target("surveys:4"))
+        assertEquals(native(CampusRoutes.campus()), Opener.target("campus"))
+        assertEquals(native(CampusRoutes.campus("t:dorm")), Opener.target("campus:t:dorm"))
+        assertEquals(native(CampusRoutes.mentors("me")), Opener.target("mentors:me"))
+        assertEquals(native(CampusRoutes.roommates("requests")), Opener.target("roommates:requests"))
+        // parameters the native services do not know stay on the site
+        assertEquals(OpenTarget.Web(WebRoutes.pathOf("mentors:42")), Opener.target("mentors:42"))
+        assertEquals(OpenTarget.Web(WebRoutes.pathOf("market:abc")), Opener.target("market:abc"))
+        assertEquals(OpenTarget.Web(WebRoutes.pathOf("surveys:x")), Opener.target("surveys:x"))
+        for (id in listOf("qa", "market", "roommates", "mentors", "surveys", "campus")) {
+            assertTrue(Opener.targetOf(Nav.moduleById(id)!!) is OpenTarget.Native, id)
+        }
+    }
+
+    /** every newly native route sits behind the site's switch: off in the config -> the «not available» page */
+    @Test fun newFeatureRoutesAreGatedByTheirFlags() {
+        val expect = mapOf(
+            Routes.focus() to "focus", Routes.quiz("/quiz/12") to "quiz",
+            CampusRoutes.qa("1") to "courseqa", CampusRoutes.market() to "market", CampusRoutes.roommates() to "roommates",
+            CampusRoutes.mentors() to "mentors", CampusRoutes.surveys() to "surveys", CampusRoutes.campus() to "campus",
+            // the NavHost patterns give the same switch
+            Routes.FOCUS to "focus", Routes.QUIZ to "quiz", CampusRoutes.MARKET to "market", Routes.GROUP to "groups",
+        )
+        for ((route, flag) in expect) {
+            assertEquals(flag, flagOfRoute(route), route)
+            assertEquals(Gate.OFF, gateOf(mapOf(flag to false), flagOfRoute(route)!!), route)
+            assertEquals(Gate.OPEN, gateOf(mapOf(flag to true), flagOfRoute(route)!!), route)
+        }
+        // no switch on the site: never gated
+        for (r in listOf(Routes.STUDY_TOOLS, Routes.NOTES, Routes.note("a"), Routes.CARDS, Routes.review())) assertEquals(null, flagOfRoute(r), r)
+    }
+
     @Test fun gradesLinksBecomeAppRoutes() {
         assertEquals(Routes.GPA, gradesLink(kz.siva.app.feature.grades.ROUTE_GPA_SIM))
         assertEquals(Routes.SESSION_CALC, gradesLink(kz.siva.app.feature.grades.ROUTE_SESSION_CALC))
@@ -87,7 +166,7 @@ class OpenerTest {
         for (t in Nav.TAB_IDS) assertEquals(OpenTarget.Tab(t), Opener.target(t))
         assertEquals(OpenTarget.Web("/grades?t=platonus"), Opener.target("grades?t=platonus"))
         assertEquals(OpenTarget.Web("/map/near"), Opener.target("map:near"))
-        assertEquals(OpenTarget.Web("/tools"), Opener.target("tools"))
+        assertEquals(OpenTarget.Web("/exam"), Opener.target("exam"))
         assertEquals(OpenTarget.Web("/feed"), Opener.target("feed"))
         assertEquals(OpenTarget.Web("/profile"), Opener.targetOf(Nav.moduleById("verify")!!))
     }
@@ -109,6 +188,45 @@ class OpenerTest {
         assertTrue(c.signedIn && c.console && c.platonus && c.sections!!.loading)
         val anon = navCtxOf(AppConfig(), Content(source = "api"), MeResp(), social = false)
         assertTrue(!anon.signedIn && !anon.console && !anon.sections!!.loading)
+    }
+}
+
+/** what a feature hands to onOpenWeb: another native family when the app has one, else the site page as is */
+class HandoffTest {
+    private fun native(r: String) = OpenTarget.Native(r)
+
+    @Test fun otherFamiliesOpenNatively() {
+        assertEquals(native(Routes.SETTINGS), Opener.handoff("/settings", CampusRoutes.MARKET))
+        assertEquals(native(Routes.detail("event:5")), Opener.handoff("/event/5", CampusRoutes.MENTORS))
+        assertEquals(native(Routes.quiz("/quiz/s/ab")), Opener.handoff("/quiz/s/ab", CampusRoutes.QA))
+        assertEquals(native(CampusRoutes.qa("12")), Opener.handoff("/qa?id=12", Routes.QUIZ))
+        assertEquals(native(CampusRoutes.market("7")), Opener.handoff("/market/7", CampusRoutes.QA))
+        assertEquals(native(Routes.note("n1")), Opener.handoff("/notes?id=n1", CampusRoutes.QA))
+        assertEquals(OpenTarget.Tab("ai"), Opener.handoff("/ai", CampusRoutes.CAMPUS))
+    }
+
+    @Test fun ownFamilyAndUnknownPagesStayOnTheSite() {
+        // the market's «photos on the site» and «add photos», the news «write / vote on the site», «become a mentor»
+        assertEquals(OpenTarget.Web("/market/7"), Opener.handoff("/market/7", CampusRoutes.MARKET))
+        assertEquals(OpenTarget.Web("/market/new"), Opener.handoff("/market/new", CampusRoutes.MARKET))
+        assertEquals(OpenTarget.Web("/campus"), Opener.handoff("/campus", CampusRoutes.CAMPUS))
+        assertEquals(OpenTarget.Web("/campus?id=9"), Opener.handoff("/campus?id=9", CampusRoutes.CAMPUS))
+        assertEquals(OpenTarget.Web("/mentors/become"), Opener.handoff("/mentors/become", CampusRoutes.MENTORS))
+        // a quiz screen handing its own page to the site (set as homework there) stays there
+        assertEquals(OpenTarget.Web("/quiz/12"), Opener.handoff("/quiz/12", Routes.QUIZ))
+        assertEquals(OpenTarget.Web("/quiz/12/edit"), Opener.handoff("/quiz/12/edit", CampusRoutes.QA))
+        // pages without a native screen, and the study tools' site-only tabs
+        assertEquals(OpenTarget.Web("/edit"), Opener.handoff("/edit", CampusRoutes.CAMPUS))
+        assertEquals(OpenTarget.Web("/notes?files=1"), Opener.handoff("/notes?files=1", Routes.STUDY_TOOLS))
+        assertEquals(OpenTarget.Web("/exam"), Opener.handoff("/exam", Routes.STUDY_TOOLS))
+        assertEquals(OpenTarget.Web("/tools?t=books"), Opener.handoff("/tools?t=books", Routes.STUDY_TOOLS))
+        assertEquals(OpenTarget.Web("/no/such/page"), Opener.handoff("/no/such/page", CampusRoutes.QA))
+    }
+
+    @Test fun pathsOfTheSite() {
+        assertEquals(native(Routes.review("s1")), Opener.targetOfPath("/review?id=s1"))
+        assertEquals(native(Routes.quiz("/quiz/join?code=123456")), Opener.targetOfPath("/quiz/join?code=123456#x"))
+        assertEquals(null, Opener.targetOfPath("/no/such/page"))
     }
 }
 
@@ -192,6 +310,21 @@ class WebLinksTest {
         assertTrue(!s.route("$base/api/auth/google/start?next=%2Fai", mainFrame = true))
         assertTrue(!s.route("$base/api/auth/google/start?next=%2Fprofile&link=1", mainFrame = true))
         assertEquals(1, signIns)
+    }
+
+    /** a same-site page other than the one the view opened with may be taken by the shell (native quiz pages) */
+    @Test fun sessionHandsNativePagesToTheShell() {
+        val taken = mutableListOf<String>()
+        val s = WebSession(base, {}, {}, {}, "kk", { p -> (p.startsWith("/quiz/s/")).also { if (it) taken += p } }, "/quiz/s/start")
+        assertTrue(!s.route("$base/quiz/s/ab?x=1#top", mainFrame = true), "taken by the shell: the view drops it")
+        assertTrue(s.route("$base/quiz/s/start", mainFrame = true), "the view's own first page is never handed back")
+        assertTrue(s.route("$base/quiz/12/edit", mainFrame = true))
+        assertTrue(s.route("$base/quiz/s/ab", mainFrame = false), "frames are not navigations of the page")
+        assertEquals(listOf("/quiz/s/ab?x=1"), taken)
+        assertEquals("/", WebLinks.pathOf(base))
+        assertEquals("/?a=1", WebLinks.pathOf("$base?a=1"))
+        assertEquals("/quiz/12/play?share=x", WebLinks.pathOf("$base/quiz/12/play?share=x#q"))
+        assertEquals(null, WebLinks.pathOf("mailto:a@b.kz"))
     }
 
     @Test fun tokenChangesOfAKeptView() {

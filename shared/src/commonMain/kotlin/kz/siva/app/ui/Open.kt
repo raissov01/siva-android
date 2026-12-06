@@ -4,6 +4,18 @@ import androidx.navigation.NavController
 import kz.siva.app.logic.Nav
 import kz.siva.app.logic.NavSections
 import kz.siva.app.logic.WebRoutes
+import kz.siva.app.feature.campus.CampusRoutes
+import kz.siva.app.feature.campus.market.MarketRoute
+import kz.siva.app.feature.campus.market.parseMarketRoute
+import kz.siva.app.feature.campus.mentors.MentorsRoute
+import kz.siva.app.feature.campus.mentors.parseMentorsRoute
+import kz.siva.app.feature.campus.news.CampusRoute
+import kz.siva.app.feature.campus.news.parseCampusRoute
+import kz.siva.app.feature.campus.roommates.RmRoute
+import kz.siva.app.feature.campus.roommates.parseRmRoute
+import kz.siva.app.feature.quiz.QuizDest
+import kz.siva.app.feature.quiz.QuizLinks
+import kz.siva.app.platform.urlDecode
 import kz.siva.app.platform.urlEncode
 
 /** where a view opens: one of the four tabs, a native screen, or the site page in the in-app web view */
@@ -52,7 +64,24 @@ object Opener {
             (n == "job" || n == "opp" || n == "event") && prm.isNotEmpty() -> native(Routes.detail("$n:$prm"))
             // the GPA calculator is a tab of the site's grades page ('gpa' is its old address)
             n == "grades" && prm.isEmpty() && t == "gpa" -> native(Routes.GPA)
+            // every quiz page, its query included: QuizLinks decides native screen or site
+            n == "quiz" -> quizTarget(WebRoutes.pathOf(v)) ?: web
             q.isNotEmpty() -> web
+            // study tools (feature.study); «Файлдан оқу», /exam and the books tab stay on the site
+            (n == "tools" || n == "materials") && prm.isEmpty() -> native(Routes.STUDY_TOOLS)
+            n == "notes" -> native(if (prm.isEmpty()) Routes.NOTES else Routes.note(prm))
+            (n == "cards" || n == "study") && prm.isEmpty() -> native(Routes.CARDS)
+            n == "deck" && prm.isNotEmpty() -> native(Routes.CARDS)
+            n == "review" -> native(Routes.review(prm))
+            n == "focus" -> native(Routes.focus(prm))
+            // campus-life services (feature.campus): one route each, the view's parameter passed on; a parameter the
+            // service's own parser does not know stays on the site
+            n == "qa" -> native(CampusRoutes.qa(prm))
+            n == "market" -> if (parseMarketRoute(prm) == MarketRoute.Unknown) web else native(CampusRoutes.market(prm))
+            n == "roommates" -> if (parseRmRoute(prm) == RmRoute.Unknown) web else native(CampusRoutes.roommates(prm))
+            n == "mentors" -> if (parseMentorsRoute(prm) == MentorsRoute.Unknown) web else native(CampusRoutes.mentors(prm))
+            n == "surveys" -> if (prm.isNotEmpty() && prm.toLongOrNull() == null) web else native(CampusRoutes.surveys(prm))
+            n == "campus" -> if (parseCampusRoute(prm) == CampusRoute.Bad) web else native(CampusRoutes.campus(prm))
             n == "timetable" -> native(Routes.TIMETABLE)
             n == "gpa" && prm.isEmpty() -> native(Routes.GPA)
             n == "group" && prm.isEmpty() -> native(Routes.GROUP)
@@ -77,6 +106,51 @@ object Opener {
             else -> web
         }
     }
+
+    /** a site path under /quiz: its native screen ([QuizLinks.match] is the only rule), the site page, or null (not a quiz path) */
+    fun quizTarget(path: String): OpenTarget? = when (val d = QuizLinks.match(path)) {
+        null -> null
+        is QuizDest.Web -> OpenTarget.Web(d.path)
+        else -> OpenTarget.Native(Routes.quiz(path))
+    }
+
+    /**
+     * A site path ('/event/5', '/qa?id=12', '/quiz/s/ab') -> where the app opens it, the way [target] opens its view;
+     * null when the path is not a screen the app knows. `?id=` of the views that carry their id in the query
+     * (WebRoutes.QUERY_ID) becomes the view's parameter again.
+     */
+    fun targetOfPath(path: String): OpenTarget? {
+        val clean = path.substringBefore('#')
+        quizTarget(clean)?.let { return it }
+        val pathname = clean.substringBefore('?')
+        val q = clean.substringAfter('?', "")
+        val view = WebRoutes.viewOfPath(pathname) ?: return null
+        val id = query(q, "id")
+        val v = when {
+            q.isEmpty() -> view
+            view in WebRoutes.QUERY_ID && id != null && !q.contains('&') -> view + ":" + urlDecode(id)
+            else -> "$view?$q"
+        }
+        return target(v)
+    }
+
+    /**
+     * THE rule for a site path a native feature screen hands to its onOpenWeb: the native screen of ANOTHER screen
+     * family when the app has one (a quiz link inside campus, /settings, /event/5), else the site page itself, as is.
+     * A path that leads back to [fromRoute]'s own family (the market's «photos on the site» → /market/5) stays on the
+     * site: that is why the feature handed it over, and routing it natively would loop.
+     */
+    fun handoff(path: String, fromRoute: String): OpenTarget {
+        val web = OpenTarget.Web(path)
+        return when (val t = targetOfPath(path)) {
+            is OpenTarget.Native -> if (routeFamily(t.route) == routeFamily(fromRoute)) web else t
+            is OpenTarget.Tab -> t
+            else -> web
+        }
+    }
+
+    /** the route without its arguments: "campus/market?p=5" and "campus/market?p={p}" are one family */
+    internal fun routeFamily(route: String): String = route.substringBefore('?')
 
     /** a module: its view, except the verification block that lives on the site's profile page */
     fun targetOf(m: Nav.NavModule): OpenTarget = if (m.id == "verify") OpenTarget.Web("/profile") else target(m.view)

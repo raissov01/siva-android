@@ -54,6 +54,7 @@ import kz.siva.app.core.tr
 import kz.siva.app.data.AccountRepository
 import kz.siva.app.data.LocalRepository
 import kz.siva.app.feature.grades.GradesStore
+import kz.siva.app.feature.quiz.LiveIdentityStore
 import kz.siva.app.feature.timetable.TimetableRepository
 import kz.siva.app.logic.StaticData
 import kz.siva.app.net.ApiException
@@ -77,6 +78,7 @@ class AccountViewModel(
     private val local: LocalRepository,
     private val officialTt: TimetableRepository,
     private val grades: GradesStore,
+    private val liveIds: LiveIdentityStore,
 ) : ViewModel() {
     val me = account.me
     val signedIn = account.signedIn
@@ -85,10 +87,14 @@ class AccountViewModel(
     val error = MutableStateFlow<String?>(null)
 
     fun consent(adult: Boolean?, done: () -> Unit) = act { account.consent(adult); done() }
-    /** signed out: the group / official timetable and the grades go too (the AI chat history stays, as on the site) */
+    /**
+     * signed out: the group / official timetable, the grades and the quiz live-room identities go too. The AI chat
+     * history stays, as on the site; so do notes, cards, review and focus logs (device-only on the site as well). The
+     * campus services and the other quiz screens keep nothing on the device.
+     */
     fun logout(all: Boolean = false) = act { try { account.logout(all) } finally { clearFeatureData() } }
     fun delete(done: () -> Unit) = act { account.deleteAccount(); clearFeatureData(); local.wipe(); settings.clearAll(); done() }
-    private fun clearFeatureData() { officialTt.clear(); grades.clearAll() }
+    private fun clearFeatureData() { officialTt.clear(); grades.clearAll(); liveIds.clear() }
     fun refresh() = viewModelScope.launch { if (account.signedIn.value) runCatching { account.refreshMe() } }
 
     /** spec + course live on the device (like the web profile); faculty/course also go to the account when signed in */

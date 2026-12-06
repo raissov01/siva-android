@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -93,7 +94,14 @@ private val TOOLS = listOf(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AiScreen(isTabRoot: Boolean, onBack: () -> Unit, onOpenWeb: (path: String) -> Unit, onSignIn: () -> Unit) {
+fun AiScreen(
+    isTabRoot: Boolean,
+    onBack: () -> Unit,
+    onOpenWeb: (path: String) -> Unit,
+    onSignIn: () -> Unit,
+    /** a tab root draws the app's shared root header instead of its own title bar; the chat's actions go into its slot */
+    header: (@Composable (actions: @Composable RowScope.() -> Unit) -> Unit)? = null,
+) {
     val vm = koinViewModel<AiViewModel>()
     val ui by vm.ui.collectAsState()
     val signedIn by vm.signedIn.collectAsState()
@@ -118,17 +126,16 @@ fun AiScreen(isTabRoot: Boolean, onBack: () -> Unit, onOpenWeb: (path: String) -
             .onGloballyPositioned { below = (windowH - it.boundsInWindow().bottom).roundToInt().coerceAtLeast(0) }
             .padding(bottom = bottomPad),
     ) {
-        TopBar(
-            title = "SIVA AI", onBack = if (isTabRoot) null else onBack,
-            actions = {
-                if (ui.messages.isNotEmpty()) {
-                    Box(
-                        Modifier.size(48.dp).clickable(enabled = !ui.busy, role = Role.Button) { vm.clear(); text = "" }.testTag("ai-clear"),
-                        contentAlignment = Alignment.Center,
-                    ) { SIcon(SivaIcons.Trash, tint = c.muted, contentDescription = tr("Чатты тазалау", "Очистить чат", "Clear chat")) }
-                }
-            },
-        )
+        val actions: @Composable RowScope.() -> Unit = {
+            if (ui.messages.isNotEmpty()) {
+                Box(
+                    Modifier.size(48.dp).clickable(enabled = !ui.busy, role = Role.Button) { vm.clear(); text = "" }.testTag("ai-clear"),
+                    contentAlignment = Alignment.Center,
+                ) { SIcon(SivaIcons.Trash, tint = c.muted, contentDescription = tr("Чатты тазалау", "Очистить чат", "Clear chat")) }
+            }
+        }
+        if (isTabRoot && header != null) header(actions)
+        else TopBar(title = "SIVA AI", onBack = if (isTabRoot) null else onBack, actions = actions)
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("ai-list"), state = listState,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {

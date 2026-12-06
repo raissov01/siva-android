@@ -67,6 +67,19 @@ import kz.siva.app.logic.Nav
 import kz.siva.app.ui.components.iconOf
 import kz.siva.app.ui.web.WebScreen
 import kz.siva.app.feature.ai.AiScreen
+import kz.siva.app.feature.campus.CampusRoutes
+import kz.siva.app.feature.campus.mentors.MentorsScreen
+import kz.siva.app.feature.campus.market.MarketScreen
+import kz.siva.app.feature.campus.news.CampusNewsScreen
+import kz.siva.app.feature.campus.qa.QaScreen
+import kz.siva.app.feature.campus.roommates.RoommatesScreen
+import kz.siva.app.feature.campus.surveys.SurveysScreen
+import kz.siva.app.feature.study.CardsScreen
+import kz.siva.app.feature.study.FocusScreen
+import kz.siva.app.feature.study.NoteScreen
+import kz.siva.app.feature.study.NotesScreen
+import kz.siva.app.feature.study.ReviewScreen
+import kz.siva.app.feature.study.StudyToolsScreen
 import kz.siva.app.feature.grades.GpaSimScreen
 import kz.siva.app.feature.grades.GradesScreen
 import kz.siva.app.feature.grades.ROUTE_GPA_SIM
@@ -165,9 +178,24 @@ object Routes {
     const val AI = "ai"
     const val ALL = "all"
     const val SEARCH = "search?q={q}"
+    /* study tools (feature.study): device-only, no account needed */
+    const val STUDY_TOOLS = "study/tools"
+    const val NOTES = "study/notes"
+    const val NOTE = "study/note?id={id}"
+    const val CARDS = "study/cards"
+    /** today's review, of all decks or of one subject (s) */
+    const val REVIEW = "study/review?s={s}"
+    /** the focus timer, optionally for one subject (s); flag focus */
+    const val FOCUS = "study/focus?s={s}"
+    /** every native quiz page (feature.quiz): p = the site path, mapped to its screen by QuizLinks.match; flag quiz */
+    const val QUIZ = "quiz?p={p}"
     const val WEB = "web?p={p}&t={t}"
 
     fun search(q: String = "") = "search?q=" + urlEncode(q)
+    fun note(id: String) = "study/note?id=" + urlEncode(id)
+    fun review(subject: String = "") = "study/review?s=" + urlEncode(subject)
+    fun focus(subject: String = "") = "study/focus?s=" + urlEncode(subject)
+    fun quiz(path: String) = "quiz?p=" + urlEncode(path)
     fun web(path: String, title: String = "") = webRoute(path, title)
 
     fun cafeMenu(id: Long) = "cafe/menu/$id"
@@ -188,6 +216,10 @@ internal fun gradesLink(r: String): String? = when (r) {
     ROUTE_SESSION_CALC -> Routes.SESSION_CALC
     else -> null
 }
+
+/** the campus routes' one argument: the web view's parameter (the part after the colon of 'qa:12') */
+private val prmArg = navArgument("p") { type = NavType.StringType; defaultValue = "" }
+private fun prmOf(e: NavBackStackEntry): String = e.argString("p").orEmpty()
 
 internal fun webArgs(e: NavBackStackEntry): Pair<String, String> = (e.argString("p") ?: "/").ifEmpty { "/" } to e.argString("t").orEmpty()
 
@@ -211,6 +243,13 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
             val back: () -> Unit = { nav.popBackStack() }
             val signIn: () -> Unit = { nav.navigate(Routes.SIGNIN) { launchSingleTop = true } }
             val openWeb: (String) -> Unit = { p -> nav.navigate(Routes.web(p)) }
+            /** a site path a feature screen on [from] hands over: another native screen, else the site page ([Opener.handoff]) */
+            val webFrom: (String) -> (String) -> Unit = { from -> { p -> nav.open(Opener.handoff(p, from)) } }
+            /** a route behind its FEATURE_* switch ([flagOfRoute]) */
+            val gated: @Composable (String, String, @Composable () -> Unit) -> Unit = { r, title, content ->
+                val flag = flagOfRoute(r)
+                if (flag == null) content() else FeatureGate(features, flag, title, back, content)
+            }
             val tabId = TAB_ROUTES.entries.firstOrNull { it.value == route }?.key
             Column(Modifier.fillMaxSize().testTagsAsResourceIdCompat().background(Siva.c.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 Box(Modifier.weight(1f).statusBarsPadding()) {
@@ -223,12 +262,17 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
                         composable(Routes.ONBOARDING) { OnboardingScreen(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } }) }
                         composable(Routes.HOME) { Column { header("home"); HomeScreen(nav) } }
                         composable(Routes.LEARN) { Column { header("learn"); LearnScreen(nav) } }
-                        composable(Routes.AI) { AiScreen(isTabRoot = true, onBack = back, onOpenWeb = openWeb, onSignIn = signIn) }
+                        composable(Routes.AI) {
+                            val t = Nav.TABS.first { it.id == "ai" }
+                            AiScreen(isTabRoot = true, onBack = back, onOpenWeb = openWeb, onSignIn = signIn,
+                                header = { actions -> RootHeader(lt(t.label), nav, unread, initial, actions) })
+                        }
                         composable(Routes.ALL) { Column { header("all"); AllScreen(nav) } }
                         composable(Routes.SEARCH, arguments = listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { e -> SearchScreen(nav, searchArg(e)) }
                         composable(Routes.WEB, arguments = listOf(navArgument("p") { type = NavType.StringType; defaultValue = "/" }, navArgument("t") { type = NavType.StringType; defaultValue = "" })) { e ->
                             val (p, t) = webArgs(e)
-                            WebScreen(p, t, onBack = { nav.popBackStack() }, onSignIn = { nav.navigate(Routes.SIGNIN) { launchSingleTop = true } })
+                            WebScreen(p, t, onBack = { nav.popBackStack() }, onSignIn = { nav.navigate(Routes.SIGNIN) { launchSingleTop = true } },
+                                onNativePath = { path -> nav.leaveWebForQuiz(path, features) })
                         }
                         composable(Routes.SECTIONS, arguments = listOf(navArgument("s") { type = NavType.StringType; defaultValue = "" }, navArgument("t") { type = NavType.StringType; defaultValue = "" })) { e -> SectionsScreen(nav, e.argString("s").orEmpty(), e.argString("t").orEmpty()) }
                         composable(Routes.CALENDAR) { CalendarScreen(nav) }
@@ -265,6 +309,43 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
                         composable(Routes.GPA) { GpaSimScreen(onBack = back) }
                         composable(Routes.SESSION_CALC) { SessionCalcScreen(onBack = back) }
                         composable(Routes.APPS) { kz.siva.app.services.ApplicationsScreen(nav) }
+                        /* ---- study tools ---- */
+                        composable(Routes.STUDY_TOOLS) { StudyToolsScreen(onBack = back, onOpen = { v -> nav.openView(v) }, onOpenWeb = webFrom(Routes.STUDY_TOOLS)) }
+                        composable(Routes.NOTES) { NotesScreen(onBack = back, onOpenWeb = webFrom(Routes.NOTES)) }
+                        composable(Routes.NOTE, arguments = listOf(navArgument("id") { type = NavType.StringType; defaultValue = "" })) { e ->
+                            NoteScreen(e.argString("id").orEmpty(), onBack = back)
+                        }
+                        composable(Routes.CARDS) { CardsScreen(onBack = back, onOpenWeb = webFrom(Routes.CARDS)) }
+                        composable(Routes.REVIEW, arguments = listOf(navArgument("s") { type = NavType.StringType; defaultValue = "" })) { e ->
+                            ReviewScreen(onBack = back, subjectId = e.argString("s")?.takeIf { it.isNotEmpty() })
+                        }
+                        composable(Routes.FOCUS, arguments = listOf(navArgument("s") { type = NavType.StringType; defaultValue = "" })) { e ->
+                            gated(Routes.FOCUS, tr("Фокус", "Фокус", "Focus")) { FocusScreen(onBack = back, subjectId = e.argString("s")?.takeIf { it.isNotEmpty() }) }
+                        }
+                        /* ---- quizzes: one route, the site path decides the screen ---- */
+                        composable(Routes.QUIZ, arguments = listOf(navArgument("p") { type = NavType.StringType; defaultValue = "/quiz" })) { e ->
+                            gated(Routes.QUIZ, tr("Квиздер", "Квизы", "Quizzes")) { QuizHost(e.argString("p").orEmpty().ifEmpty { "/quiz" }, nav, signIn) }
+                        }
+                        /* ---- campus-life services ---- */
+                        val campusOpen: (String) -> Unit = { r -> nav.navigate(r) }
+                        composable(CampusRoutes.QA, arguments = listOf(prmArg)) { e ->
+                            gated(CampusRoutes.QA, tr("Сұрақ-жауап", "Вопросы и ответы", "Q&A")) { QaScreen(prmOf(e), back, campusOpen, webFrom(CampusRoutes.QA), signIn) }
+                        }
+                        composable(CampusRoutes.MARKET, arguments = listOf(prmArg)) { e ->
+                            gated(CampusRoutes.MARKET, tr("Тегін заттар", "Отдам даром", "Free stuff")) { MarketScreen(prmOf(e), back, campusOpen, webFrom(CampusRoutes.MARKET), signIn) }
+                        }
+                        composable(CampusRoutes.ROOMMATES, arguments = listOf(prmArg)) { e ->
+                            gated(CampusRoutes.ROOMMATES, tr("Пәтерлес", "Соседи по жилью", "Roommates")) { RoommatesScreen(prmOf(e), back, campusOpen, webFrom(CampusRoutes.ROOMMATES), signIn) }
+                        }
+                        composable(CampusRoutes.MENTORS, arguments = listOf(prmArg)) { e ->
+                            gated(CampusRoutes.MENTORS, tr("Менторлар", "Менторы", "Mentors")) { MentorsScreen(prmOf(e), back, campusOpen, webFrom(CampusRoutes.MENTORS), signIn) }
+                        }
+                        composable(CampusRoutes.SURVEYS, arguments = listOf(prmArg)) { e ->
+                            gated(CampusRoutes.SURVEYS, tr("Сауалнамалар", "Опросы", "Surveys")) { SurveysScreen(prmOf(e), back, campusOpen, webFrom(CampusRoutes.SURVEYS), signIn) }
+                        }
+                        composable(CampusRoutes.CAMPUS, arguments = listOf(prmArg)) { e ->
+                            gated(CampusRoutes.CAMPUS, tr("Университет жаңалықтары", "Новости университета", "University news")) { CampusNewsScreen(prmOf(e), back, campusOpen, webFrom(CampusRoutes.CAMPUS), signIn) }
+                        }
                         composable(Routes.CAFE) { kz.siva.app.services.CafeListScreen(nav) }
                         composable(Routes.CAFE_MENU) { e -> kz.siva.app.services.CafeMenuScreen(nav, e.argString("id")?.toLongOrNull() ?: 0) }
                         composable(Routes.CAFE_ORDER) { e -> kz.siva.app.services.CafeOrderScreen(nav, e.argString("id")?.toLongOrNull() ?: 0) }

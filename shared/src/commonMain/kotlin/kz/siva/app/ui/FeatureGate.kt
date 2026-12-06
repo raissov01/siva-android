@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kz.siva.app.core.tr
+import kz.siva.app.feature.campus.CampusRoutes
 import kz.siva.app.ui.components.Empty
 import kz.siva.app.ui.components.TopBar
 import kz.siva.app.ui.icons.SivaIcons
@@ -22,6 +23,24 @@ enum class Gate { OPEN, OFF }
  */
 fun gateOf(features: Map<String, Boolean>, flag: String): Gate =
     if (features.isEmpty() || features[flag] == true) Gate.OPEN else Gate.OFF
+
+/**
+ * The FEATURE_* switch (from /api/config) a native route sits behind, null when it has none. Pure; the NavHost wraps
+ * these routes in [FeatureGate]. Notes, cards, review and the tools page have no switch on the site either.
+ */
+fun flagOfRoute(route: String): String? = when (route.substringBefore('?')) {
+    Routes.OFFICIAL_TT -> "katu_timetable"
+    Routes.GROUP -> "groups"
+    Routes.FOCUS.substringBefore('?') -> "focus"
+    Routes.QUIZ.substringBefore('?') -> "quiz"
+    CampusRoutes.QA.substringBefore('?') -> "courseqa"
+    CampusRoutes.MARKET.substringBefore('?') -> "market"
+    CampusRoutes.ROOMMATES.substringBefore('?') -> "roommates"
+    CampusRoutes.MENTORS.substringBefore('?') -> "mentors"
+    CampusRoutes.SURVEYS.substringBefore('?') -> "surveys"
+    CampusRoutes.CAMPUS.substringBefore('?') -> "campus"
+    else -> null
+}
 
 /** a native screen behind [flag]: shown when [gateOf] opens it, else a plain «not available» page with a way back */
 @Composable

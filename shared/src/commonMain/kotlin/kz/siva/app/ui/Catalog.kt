@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -228,14 +229,15 @@ fun ProfileHubRows(nav: NavController, ctx: Nav.NavCtx) {
 
 /* ---------- the root header ---------- */
 
-/** the header of the four tabs (Shell.tsx on a root screen): the tab's title, search, the bell with the unread count,
-    the round avatar (the profile) */
+/** the header of the four tabs (Shell.tsx on a root screen): the tab's title, the tab's own [actions] (the AI chat's
+    «clear»), search, the bell with the unread count, the round avatar (the profile) */
 @Composable
-fun RootHeader(title: String, nav: NavController, unread: Int, initial: String) {
+fun RootHeader(title: String, nav: NavController, unread: Int, initial: String, actions: @Composable RowScope.() -> Unit = {}) {
     val c = Siva.c
     Column {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.headlineSmall, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            actions()
             IconButton(onClick = { nav.navigate(Routes.search()) }, modifier = Modifier.testTag("hdr-search")) {
                 SIcon(SivaIcons.Search, tint = c.text, contentDescription = tr("Іздеу", "Поиск", "Search"))
             }

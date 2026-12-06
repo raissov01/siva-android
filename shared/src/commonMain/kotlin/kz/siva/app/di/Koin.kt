@@ -10,6 +10,9 @@ import kz.siva.app.data.InboxRepository
 import kz.siva.app.data.LocalRepository
 import kz.siva.app.data.SivaDb
 import kz.siva.app.feature.ai.aiFeatureModule
+import kz.siva.app.feature.campus.campusFeatureModule
+import kz.siva.app.feature.quiz.quizFeatureModule
+import kz.siva.app.feature.study.studyFeatureModule
 import kz.siva.app.feature.grades.gradesFeatureModule
 import kz.siva.app.feature.timetable.timetableFeatureModule
 import kz.siva.app.net.Api
@@ -82,5 +85,5 @@ val appModule = module {
 
 fun initKoin(platform: Module, extra: KoinAppDeclaration = {}) = startKoin {
     extra()
-    modules(platform, appModule, timetableFeatureModule, aiFeatureModule, gradesFeatureModule)
+    modules(platform, appModule, timetableFeatureModule, aiFeatureModule, gradesFeatureModule, studyFeatureModule, quizFeatureModule, campusFeatureModule)
 }

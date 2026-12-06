@@ -13,6 +13,8 @@ import kz.siva.app.net.FakeEnv
 import kz.siva.app.net.FakeTokens
 import kz.siva.app.net.Script
 import kz.siva.app.platform.WebCookies
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import kz.siva.app.platform.WebGate
 import kz.siva.app.ui.web.WebHolder
 import kz.siva.app.ui.web.WebViews
@@ -107,6 +109,10 @@ class AccountSwitchTest {
     }
 
     /** WebViews: every kept view goes before the clear runs, and no view is built until it is done */
+    // WebViews.clear arms a fallback on Dispatchers.Main, which a JVM unit test does not have
+    @kotlin.test.BeforeTest fun mainOn() = kotlinx.coroutines.Dispatchers.setMain(UnconfinedTestDispatcher())
+    @kotlin.test.AfterTest fun mainOff() = kotlinx.coroutines.Dispatchers.resetMain()
+
     @Test fun theWebViewsGoBeforeTheClearAndComeBackAfterIt() {
         val h = WebHolder()
         var released = false

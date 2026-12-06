@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -149,14 +150,24 @@ object WebViews : kz.siva.app.platform.WebGate {
         clearing = true
         for (h in holders.toList()) h.reset()
         var finished = false
-        run {
+        var fallback: kotlinx.coroutines.Job? = null
+        val done: () -> Unit = {
             if (!finished) {
                 finished = true
+                fallback?.cancel()
                 running--
                 if (running == 0) clearing = false
             }
         }
+        // a platform cookie callback that never fires (WKHTTPCookieStore without a live WKWebView) must not leave the web screens waiting for good
+        fallback = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+            kotlinx.coroutines.delay(CLEAR_FALLBACK_MS)
+            done()
+        }
+        run(done)
     }
+
+    internal const val CLEAR_FALLBACK_MS = 10_000L
 }
 
 /** what the platform view needs to know about the site, and where its navigations lead */

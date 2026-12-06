@@ -118,4 +118,25 @@ class ApiTest {
         script.fail()
         try { api.get("/api/content"); fail() } catch (e: ApiException) { assertTrue(e.offline) }
     }
+
+    /** a request sent with A whose answer comes after the user switched to B: A's refreshed cookie must not switch back */
+    @Test fun staleRefreshedCookieDoesNotSwitchTheAccountBack() = runTest {
+        val t = FakeTokens("A")
+        val a = Api(t, FakeEnv(base, "ru"), io.ktor.client.engine.mock.MockEngine {
+            t.set("B")
+            respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.SetCookie, "sh_session=A2; Path=/; Max-Age=7776000"))
+        })
+        a.get("/api/me")
+        assertEquals("B", t.get())
+    }
+
+    @Test fun staleUnauthorizedDoesNotSignTheNewAccountOut() = runTest {
+        val t = FakeTokens("A")
+        val a = Api(t, FakeEnv(base, "ru"), io.ktor.client.engine.mock.MockEngine {
+            t.set("B")
+            respond("""{"error":{"code":"unauthorized","message":"m"}}""", HttpStatusCode.Unauthorized, headersOf(HttpHeaders.ContentType, "application/json"))
+        })
+        try { a.get("/api/me/inbox"); fail() } catch (e: ApiException) { assertTrue(e.unauthorized) }
+        assertEquals("B", t.get())
+    }
 }

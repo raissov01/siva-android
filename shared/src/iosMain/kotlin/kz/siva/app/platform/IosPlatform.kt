@@ -179,8 +179,11 @@ class IosWebCookies : WebCookies {
         val secure = origin.startsWith("https://")
         dispatch_async(dispatch_get_main_queue()) {
             val store = WKWebsiteDataStore.defaultDataStore()
+            // WKHTTPCookieStore completions may never fire without a live WKWebView: keep one until the session is put
+            val keep = WKWebView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0), configuration = WKWebViewConfiguration().also { it.websiteDataStore = store })
+            running.add(keep)
             store.removeDataOfTypes(WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince = NSDate.distantPast) {
-                putSession(store.httpCookieStore, host, secure, token(), done)
+                putSession(store.httpCookieStore, host, secure, token()) { running.remove(keep); done() }
             }
         }
     }

@@ -74,6 +74,8 @@ class Api(private val tokens: TokenStore, private val env: ApiEnv, engine: HttpC
         // the base URL + an API path: anything else ('@evil.tld/x', '//evil.tld') could turn the URL into another host
         // that would get the session cookie
         if (!isApiPath(path)) throw ApiException(0, "bad_path", fallback(0))
+        // the token this request goes out with: an answer may change the stored token only while it is still this one
+        val sent = tokens.get()
         val res: HttpResponse = try {
             http.request {
                 this.method = method
@@ -82,7 +84,7 @@ class Api(private val tokens: TokenStore, private val env: ApiEnv, engine: HttpC
                 header("Accept-Language", env.serverLang)
                 header("User-Agent", "SIVA-App")
                 if (method != HttpMethod.Get && method != HttpMethod.Head) header("Origin", env.baseUrl)
-                tokens.get()?.let { header("Cookie", "$COOKIE=$it") }
+                sent?.let { header("Cookie", "$COOKIE=$it") }
                 if (json != null) { contentType(ContentType.Application.Json); setBody(json) }
                 extra()
             }
@@ -91,7 +93,7 @@ class Api(private val tokens: TokenStore, private val env: ApiEnv, engine: HttpC
         } catch (e: Exception) {
             throw ApiException(0, "offline", offline())
         }
-        captureSession(res)
+        captureSession(res, sent)
         val text = runCatching { res.bodyAsText() }.getOrDefault("")
         val status = res.status.value
         if (status in 200..299) return text
@@ -99,11 +101,13 @@ class Api(private val tokens: TokenStore, private val env: ApiEnv, engine: HttpC
         val e = ApiException(status, info?.code?.ifBlank { null } ?: "http_$status", info?.message?.ifBlank { null } ?: fallback(status))
         // only the backend's «nobody is signed in» ends the session here; any other 401 is shown as an error. A session
         // that died without saying so is still found by /api/me (AccountRepository.refreshMe: no user = signed out).
-        if (e.unauthorized) tokens.set(null)
+        if (e.unauthorized && tokens.get() == sent) tokens.set(null)
         throw e
     }
 
-    private fun captureSession(res: HttpResponse) {
+    /** a stale answer (the user switched account while it was on the way) must not change the current session */
+    private fun captureSession(res: HttpResponse, sent: String?) {
+        if (tokens.get() != sent) return
         for (h in res.headers.getAll("Set-Cookie").orEmpty()) {
             val first = h.substringBefore(';')
             if (!first.startsWith("$COOKIE=")) continue

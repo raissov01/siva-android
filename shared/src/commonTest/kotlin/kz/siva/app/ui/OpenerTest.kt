@@ -10,6 +10,8 @@ import kz.siva.app.net.Content
 import kz.siva.app.net.MeResp
 import kz.siva.app.net.User
 import kz.siva.app.ui.web.WebLinks
+import kz.siva.app.ui.web.WebSession
+import kz.siva.app.ui.web.WebState
 
 class OpenerTest {
     private fun native(r: String) = OpenTarget.Native(r)
@@ -138,6 +140,38 @@ class WebLinksTest {
         for (u in listOf("https://t.me/x", "http://example.kz", "mailto:a@b.kz", "tel:+77001234567", "geo:51.1,71.4")) assertTrue(WebLinks.canOpenOutside(u), u)
         for (u in listOf("intent://x#Intent;end", "file:///sdcard/a.pdf", "content://x/y", "javascript:alert(1)", "data:text/html,x",
             "market://details?id=x", "sms:+7700", "https://a:b@evil.tld/", "about:blank", "")) assertTrue(!WebLinks.canOpenOutside(u), u)
+    }
+
+    /** one navigation decision for both platforms: frames load, the main frame keeps the site, the rest goes out or nowhere */
+    @Test fun sessionRoutesNavigations() {
+        val opened = mutableListOf<String>()
+        var signIns = 0
+        val s = WebSession(base, {}, { opened += it }, { signIns++ }, "kk")
+        assertTrue(s.route("$base/ai", mainFrame = true))
+        assertTrue(!s.route("https://t.me/x", mainFrame = true))
+        assertTrue(!s.route("https://$site:x@evil.tld/login", mainFrame = true))
+        assertTrue(!s.route("intent://x#Intent;end", mainFrame = true))
+        assertTrue(!s.route("file:///sdcard/a.pdf", mainFrame = true))
+        assertTrue(!s.route("data:text/html,x", mainFrame = true))
+        assertEquals(listOf("https://t.me/x"), opened, "only the allowed http(s) link went outside")
+        // an embedded player or map of another host loads in its frame and opens nothing
+        assertTrue(s.route("https://www.youtube.com/embed/x", mainFrame = false))
+        assertTrue(!s.route("intent://x#Intent;end", mainFrame = false))
+        assertTrue(!s.route("https://t.me/y", mainFrame = true, mayOpenOutside = false))
+        assertEquals(1, opened.size)
+        assertTrue(!s.route("$base/api/auth/google/start?next=%2Fai", mainFrame = true))
+        assertTrue(!s.route("$base/api/auth/google/start?next=%2Fprofile&link=1", mainFrame = true))
+        assertEquals(1, signIns)
+    }
+
+    @Test fun tokenChangesOfAKeptView() {
+        val st = WebState("$base/ai")
+        assertEquals(null, st.tokenChange("t1"), "not loaded yet: the first load puts the token")
+        st.started = true; st.webToken = null
+        assertEquals(true, st.tokenChange("t1"), "signed in natively: put and reload")
+        assertEquals(null, st.tokenChange("t1"))
+        assertEquals(false, st.tokenChange("t2"), "a refreshed session: put quietly")
+        assertEquals(true, st.tokenChange(null), "signed out: expire and reload")
     }
 
     @Test fun googleSignInGoesNative() {

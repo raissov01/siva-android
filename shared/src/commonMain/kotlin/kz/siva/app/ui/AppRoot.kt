@@ -193,12 +193,12 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
                         composable(Routes.ONBOARDING) { OnboardingScreen(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } }) }
                         composable(Routes.HOME) { Column { header("home"); HomeScreen(nav) } }
                         composable(Routes.LEARN) { Column { header("learn"); LearnScreen(nav) } }
-                        composable(Routes.AI) { WebScreen("/ai", header = { header("ai") }) }
+                        composable(Routes.AI) { WebScreen("/ai", header = { header("ai") }, onSignIn = { nav.navigate(Routes.SIGNIN) { launchSingleTop = true } }) }
                         composable(Routes.ALL) { Column { header("all"); AllScreen(nav) } }
                         composable(Routes.SEARCH, arguments = listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { e -> SearchScreen(nav, searchArg(e)) }
                         composable(Routes.WEB, arguments = listOf(navArgument("p") { type = NavType.StringType; defaultValue = "/" }, navArgument("t") { type = NavType.StringType; defaultValue = "" })) { e ->
                             val (p, t) = webArgs(e)
-                            WebScreen(p, t, onBack = { nav.popBackStack() })
+                            WebScreen(p, t, onBack = { nav.popBackStack() }, onSignIn = { nav.navigate(Routes.SIGNIN) { launchSingleTop = true } })
                         }
                         composable(Routes.SECTIONS, arguments = listOf(navArgument("s") { type = NavType.StringType; defaultValue = "" }, navArgument("t") { type = NavType.StringType; defaultValue = "" })) { e -> SectionsScreen(nav, e.argString("s").orEmpty(), e.argString("t").orEmpty()) }
                         composable(Routes.CALENDAR) { CalendarScreen(nav) }

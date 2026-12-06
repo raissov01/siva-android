@@ -1,11 +1,17 @@
 package kz.siva.app.ui.web
 
 import android.annotation.SuppressLint
-import android.app.DownloadManager
+import android.content.ContentValues
 import android.content.Context
+import android.content.MutableContextWrapper
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -23,22 +29,29 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import java.io.File
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
 
 @Composable
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) = BackHandler(enabled, onBack)
 
 /**
- * Android WebView of a site page. Before the first load the app's session goes into CookieManager as sh_session for
- * the site host; after each load the site's chrome is hidden by an injected <style>, and a changed sh_session (the
- * student signed in or out on the page) is written back to the app's token store.
+ * Android WebView of a site page, kept in [holder] (its context swapped to the current Activity, so a rotation or a
+ * tab switch reuses it with its typed text and history). Before the first load the app's session goes into
+ * CookieManager as sh_session for the site host; after each load the site's chrome is hidden by an injected <style>,
+ * and a changed sh_session (the student signed in or out on the page) is written back to the app's token store.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-actual fun PlatformWebView(state: WebState, session: WebSession, modifier: Modifier) {
+actual fun PlatformWebView(state: WebState, session: WebSession, appToken: String?, holder: WebHolder, modifier: Modifier) {
     val ctx = LocalContext.current
     // <input type=file>: the chooser intent the page asks for, its result handed back to the page
     val pending = remember { arrayOfNulls<ValueCallback<Array<Uri>>>(1) }
@@ -46,57 +59,76 @@ actual fun PlatformWebView(state: WebState, session: WebSession, modifier: Modif
         pending[0]?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data))
         pending[0] = null
     }
-    val web = remember(state) {
-        WebView(ctx).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.databaseEnabled = true
-            settings.allowFileAccess = false
-            settings.allowContentAccess = true
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            settings.setSupportMultipleWindows(false)
-            settings.userAgentString = settings.userAgentString + " SIVA-App"
-            CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
-            webViewClient = SivaWebClient(state, session)
-            webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView, p: Int) { state.progress = p / 100f; if (p >= 100) state.loading = false }
-                override fun onReceivedTitle(view: WebView, title: String?) { state.title = WebLinks.cleanTitle(title) }
-                override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
-                    pending[0]?.onReceiveValue(null)
-                    pending[0] = cb
-                    return try { chooser.launch(params.createIntent()); true } catch (_: Exception) { pending[0] = null; cb.onReceiveValue(null); false }
-                }
+    val web = remember(holder, state) {
+        (holder.view as? WebView) ?: newWebView(ctx).also { w ->
+            holder.view = w
+            holder.release = { (w.parent as? ViewGroup)?.removeView(w); w.stopLoading(); w.destroy() }
+        }
+    }
+    // the clients capture this composition's launcher, context and callbacks (a rotation brings new ones)
+    SideEffect {
+        web.webViewClient = SivaWebClient(state, session)
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, p: Int) { state.progress = p / 100f; if (p >= 100) state.loading = false }
+            override fun onReceivedTitle(view: WebView, title: String?) { state.title = WebLinks.cleanTitle(title) }
+            override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                pending[0]?.onReceiveValue(null)
+                pending[0] = cb
+                return try { chooser.launch(params.createIntent()); true } catch (_: Exception) { pending[0] = null; cb.onReceiveValue(null); false }
             }
-            setDownloadListener { url, ua, disposition, mime, _ -> download(ctx, url, ua, disposition, mime, session) }
+        }
+        web.setDownloadListener { url, ua, disposition, mime, _ -> download(ctx.applicationContext, url, ua, disposition, mime, session) }
+        state.navigator = object : WebNavigator { override fun canGoBack() = web.canGoBack(); override fun goBack() { web.goBack() } }
+    }
+    LaunchedEffect(web, appToken) {
+        if (!state.started) {
+            // the session first, then the page (setCookie is asynchronous)
+            state.started = true
+            state.webToken = appToken
+            putSession(session, appToken) { web.loadUrl(state.url, mapOf("Accept-Language" to session.lang)) }
+        } else {
+            val reload = state.tokenChange(appToken) ?: return@LaunchedEffect
+            putSession(session, appToken) { if (reload) web.reload() }
         }
     }
-    state.navigator = remember(web) { object : WebNavigator { override fun canGoBack() = web.canGoBack(); override fun goBack() { web.goBack() } } }
-    LaunchedEffect(web) {
-        // the session first, then the page (setCookie is asynchronous)
-        val cm = CookieManager.getInstance()
-        cm.setCookie(session.origin, WebLinks.cookieLine(session.token, session.secure)) {
-            cm.flush()
-            web.loadUrl(state.url, mapOf("Accept-Language" to session.lang))
-        }
+    LaunchedEffect(web, state.reloadTick) {
+        if (state.reloadTick > state.reloadDone) { state.reloadDone = state.reloadTick; web.reload() }
     }
-    LaunchedEffect(state.reloadTick) { if (state.reloadTick > 0) web.reload() }
-    DisposableEffect(web) {
+    DisposableEffect(web, ctx) {
+        (web.context as? MutableContextWrapper)?.baseContext = ctx
         onDispose {
             pending[0]?.onReceiveValue(null); pending[0] = null
-            web.stopLoading(); web.destroy()
+            // detached until the screen comes back (or the holder is cleared): no reference to this Activity
+            (web.parent as? ViewGroup)?.removeView(web)
+            (web.context as? MutableContextWrapper)?.baseContext = ctx.applicationContext
         }
     }
-    AndroidView({ web }, modifier)
+    AndroidView({ (web.parent as? ViewGroup)?.removeView(web); web }, modifier)
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+private fun newWebView(ctx: Context): WebView = WebView(MutableContextWrapper(ctx)).apply {
+    settings.javaScriptEnabled = true
+    settings.domStorageEnabled = true
+    settings.databaseEnabled = true
+    settings.allowFileAccess = false
+    settings.allowContentAccess = false
+    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+    settings.setSupportMultipleWindows(false)
+    settings.userAgentString = settings.userAgentString + " SIVA-App"
+    CookieManager.getInstance().setAcceptCookie(true)
+    CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+}
+
+/** the app's token as the site's host-only sh_session (null: an expired one), then [then] */
+private fun putSession(session: WebSession, token: String?, then: () -> Unit) {
+    val cm = CookieManager.getInstance()
+    cm.setCookie(session.origin, WebLinks.cookieLine(token, session.secure)) { cm.flush(); then() }
 }
 
 private class SivaWebClient(private val state: WebState, private val session: WebSession) : WebViewClient() {
-    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-        val url = request.url.toString()
-        if (WebLinks.staysInside(url, session.origin)) return false
-        session.openOutside(url)
-        return true
-    }
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+        !session.route(request.url.toString(), request.isForMainFrame)
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         state.loading = true
@@ -129,24 +161,87 @@ private class SivaWebClient(private val state: WebState, private val session: We
     }
 
     /** the page signed in or out (or the server slid the session): keep the app's token store in step */
-    private var last: String? = session.token
     private fun syncSession() {
         val now = WebLinks.sessionOf(CookieManager.getInstance().getCookie(session.origin))
-        if (now != last) { last = now; session.onToken(now) }
+        if (now != state.webToken) { state.webToken = now; session.onToken(now) }
     }
 }
 
-/** downloads go to the system DownloadManager (the session cookie rides along for files behind sign-in) */
+/**
+ * A file the page offers for download. The session never leaves the app: a file of another host is handed to the
+ * system browser (no cookie involved); a file of the site is fetched here with the session, following redirects by
+ * hand and sending the cookie only to the site's own origin (a hop to a CDN or anywhere else goes without it), and
+ * saved to Downloads (MediaStore; the app's own Downloads folder before Android 10).
+ */
 private fun download(ctx: Context, url: String, ua: String?, disposition: String?, mime: String?, session: WebSession) {
-    if (!url.startsWith("http")) { Toast.makeText(ctx, url.take(60), Toast.LENGTH_SHORT).show(); return }
-    val name = URLUtil.guessFileName(url, disposition, mime)
-    val req = DownloadManager.Request(Uri.parse(url))
-        .setMimeType(mime)
-        .setTitle(name)
-        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
-    if (WebLinks.staysInside(url, session.origin)) CookieManager.getInstance().getCookie(url)?.let { req.addRequestHeader("Cookie", it) }
-    ua?.let { req.addRequestHeader("User-Agent", it) }
-    runCatching { (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req) }
-        .onFailure { session.openOutside(url) }
+    val ru = session.lang == "ru"
+    if (!WebLinks.staysInside(url, session.origin) || WebLinks.schemeOf(url).let { it != "https" && it != "http" }) {
+        if (WebLinks.canOpenOutside(url)) session.openOutside(url)
+        else toast(ctx, if (ru) "Файл не скачался" else "Файл жүктелмеді")
+        return
+    }
+    val cookie = runCatching { CookieManager.getInstance().getCookie(session.origin) }.getOrNull()
+    toast(ctx, if (ru) "Скачивание…" else "Жүктелуде…")
+    thread(name = "siva-download") {
+        val name = runCatching { fetch(ctx, url, ua, cookie, disposition, mime, session) }.getOrNull()
+        toast(ctx, if (name != null) (if (ru) "Скачано: $name" else "Жүктелді: $name") else (if (ru) "Файл не скачался" else "Файл жүктелмеді"))
+    }
+}
+
+private const val MAX_HOPS = 5
+
+/** GET with redirects by hand; returns the saved file's name, null on any failure */
+private fun fetch(ctx: Context, start: String, ua: String?, cookie: String?, disposition: String?, mime: String?, session: WebSession): String? {
+    var url = start
+    repeat(MAX_HOPS + 1) {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 15_000
+            c.readTimeout = 30_000
+            ua?.let { c.setRequestProperty("User-Agent", it) }
+            c.setRequestProperty("Accept-Language", session.lang)
+            if (cookie != null && WebLinks.staysInside(url, session.origin)) c.setRequestProperty("Cookie", cookie)
+            val code = c.responseCode
+            if (code in 300..399) {
+                val next = c.getHeaderField("Location")?.let { runCatching { URL(URL(url), it).toString() }.getOrNull() } ?: return null
+                if (WebLinks.originOf(next) == null) return null
+                url = next
+                return@repeat
+            }
+            if (code !in 200..299) return null
+            val type = c.contentType?.substringBefore(';')?.trim()?.ifEmpty { null } ?: mime
+            val name = URLUtil.guessFileName(url, c.getHeaderField("Content-Disposition") ?: disposition, type)
+            return if (c.inputStream.use { save(ctx, name, type, it) }) name else null
+        } finally {
+            c.disconnect()
+        }
+    }
+    return null
+}
+
+private fun save(ctx: Context, name: String, mime: String?, input: InputStream): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val cr = ctx.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            mime?.let { put(MediaStore.Downloads.MIME_TYPE, it) }
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+        return try {
+            (cr.openOutputStream(uri) ?: error("no stream")).use { input.copyTo(it) }
+            cr.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            true
+        } catch (e: Exception) {
+            cr.delete(uri, null, null); false
+        }
+    }
+    val dir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return false
+    File(dir, name).outputStream().use { input.copyTo(it) }
+    return true
+}
+
+private fun toast(ctx: Context, text: String) {
+    Handler(Looper.getMainLooper()).post { Toast.makeText(ctx, text, Toast.LENGTH_SHORT).show() }
 }

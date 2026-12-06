@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kz.siva.app.core.LocalLang
 import kz.siva.app.core.tr
 import kz.siva.app.net.Api
@@ -32,7 +36,8 @@ import org.koin.compose.koinInject
 
 /**
  * The state one in-app web view shares with the native shell: what it shows (loading, error, title, history) and the
- * commands the shell sends it (back, reload). The platform view sets [navigator] and updates the fields.
+ * commands the shell sends it (back, reload). The platform view sets [navigator] and updates the fields. It lives in a
+ * [WebHolder] together with the view, so both outlast a tab switch or a rotation.
  */
 class WebState(val url: String) {
     var loading by mutableStateOf(true)
@@ -44,6 +49,13 @@ class WebState(val url: String) {
     /** bumped by [reload] after an error: the platform view reloads the current page */
     var reloadTick by mutableStateOf(0)
 
+    /** the first load was started: a kept view is not loaded again when its screen comes back */
+    internal var started = false
+    /** the [reloadTick] the view has acted on */
+    internal var reloadDone = 0
+    /** the sh_session the view's cookie store holds: put there by the app, or seen after a page load */
+    internal var webToken: String? = null
+
     internal var navigator: WebNavigator? = null
 
     /** one step back in the page's own history; false when there is none (the shell pops the screen then) */
@@ -54,24 +66,73 @@ class WebState(val url: String) {
     }
 
     fun reload() { error = null; loading = true; reloadTick++ }
+
+    /**
+     * The app's token changed while the view is alive (native sign-in, sign-out): what to do with the view's cookie.
+     * null = nothing; false = put the new value quietly (a refreshed session); true = put it and reload (signed in or out).
+     */
+    internal fun tokenChange(appToken: String?): Boolean? {
+        if (!started || appToken == webToken) return null
+        val reload = (appToken == null) != (webToken == null)
+        webToken = appToken
+        return reload
+    }
 }
 
 internal interface WebNavigator { fun canGoBack(): Boolean; fun goBack() }
 
-/** what the platform view needs to know about the site and the app's session */
+/**
+ * Keeps one web view (and its [WebState]) for a back-stack entry: typed text and in-page history survive a tab switch
+ * (Navigation saves the tab's entry with its ViewModelStore) and a rotation. The platform view puts itself in [view]
+ * and its teardown in [release]; [onCleared] runs it when the entry is popped for good.
+ */
+class WebHolder : ViewModel() {
+    internal var state: WebState? = null
+    internal var view: Any? = null
+    /** objects the view only references weakly (iOS delegates) */
+    internal var keep: List<Any> = emptyList()
+    internal var release: (() -> Unit)? = null
+
+    fun stateFor(url: String): WebState = state?.takeIf { it.url == url } ?: WebState(url).also { release(); state = it }
+
+    private fun release() { release?.invoke(); release = null; view = null; keep = emptyList() }
+
+    override fun onCleared() { release(); state = null }
+}
+
+/** what the platform view needs to know about the site, and where its navigations lead */
 class WebSession(
     /** the site origin, e.g. https://studenthub.studywithraissov.com */
     val origin: String,
-    /** the app's sh_session value, null when signed out */
-    val token: String?,
     /** the page's sh_session changed (signed in or out inside the web view): store it in the app */
     val onToken: (String?) -> Unit,
-    /** a link to another host: open it outside */
-    val openOutside: (String) -> Unit,
+    /** a link to another host or app: opened by the system, when its scheme is allowed ([WebLinks.canOpenOutside]) */
+    private val openUrl: (String) -> Unit,
+    /** the site's sign-in entry was asked for: the native sign-in screen */
+    val onSignIn: () -> Unit,
     val lang: String,
 ) {
     val host: String get() = WebLinks.hostOf(origin)
     val secure: Boolean get() = origin.startsWith("https://")
+
+    fun openOutside(url: String) { if (WebLinks.canOpenOutside(url)) openUrl(url) }
+
+    /**
+     * THE decision for a navigation the view is about to make: true = load it in the view. A frame of the page (iframe)
+     * loads ordinary web content and is never sent outside; the main frame keeps the site's own pages, sends the
+     * site's Google sign-in to the native screen, and hands everything else to the system ([mayOpenOutside] false:
+     * only dropped).
+     */
+    fun route(url: String, mainFrame: Boolean, mayOpenOutside: Boolean = true): Boolean {
+        if (WebLinks.isGoogleStart(url, origin)) {
+            if (mainFrame && WebLinks.isSignInEntry(url, origin)) onSignIn()
+            return false
+        }
+        if (!mainFrame) return WebLinks.frameMayLoad(url)
+        if (WebLinks.staysInside(url, origin)) return true
+        if (mayOpenOutside) openOutside(url)
+        return false
+    }
 }
 
 /** URL rules shared by both platforms. Pure. */
@@ -202,9 +263,12 @@ object WebLinks {
         .takeUnless { it.equals("SIVA", true) || it.startsWith("http") } ?: ""
 }
 
-/** the platform web view: Android WebView, iOS WKWebView */
+/**
+ * The platform web view: Android WebView, iOS WKWebView, kept in [holder]. [appToken] is the app's session now: the
+ * first load carries it as the page's sh_session, and a later change (native sign-in, sign-out) is put into the view.
+ */
 @Composable
-expect fun PlatformWebView(state: WebState, session: WebSession, modifier: Modifier)
+expect fun PlatformWebView(state: WebState, session: WebSession, appToken: String?, holder: WebHolder, modifier: Modifier)
 
 /** the system back gesture (Android); iOS has none, the top bar's back is the way */
 @Composable
@@ -212,7 +276,8 @@ expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)
 
 /**
  * A page of the site inside the app, signed in with the app's session. [onBack] pops the native screen; null = a tab
- * root (no back arrow, [header] drawn instead of the title bar).
+ * root (no back arrow, [header] drawn instead of the title bar). [onSignIn] opens the native sign-in (the site's
+ * Google sign-in cannot run in a web view).
  */
 @Composable
 fun WebScreen(
@@ -220,6 +285,7 @@ fun WebScreen(
     title: String = "",
     onBack: (() -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
+    onSignIn: () -> Unit = {},
     api: Api = koinInject(),
     tokens: TokenStore = koinInject(),
 ) {
@@ -227,15 +293,19 @@ fun WebScreen(
     val lang = LocalLang.current
     val origin = api.baseUrl.trimEnd('/')
     val url = origin + (if (path.startsWith("/")) path else "/$path")
-    val state = remember(url) { WebState(url) }
-    // the token at the time the page opened: a later change made by the page itself must not reload it
-    val session = remember(url) { WebSession(origin, tokens.get(), { tokens.set(it) }, { platform.openUrl(it) }, lang.serverLang) }
+    val holder: WebHolder = viewModel(key = "web:$url") { WebHolder() }
+    val state = remember(holder, url) { holder.stateFor(url) }
+    val signIn by rememberUpdatedState(onSignIn)
+    val session = remember(url, lang) { WebSession(origin, { tokens.set(it) }, { platform.openUrl(it) }, { signIn() }, lang.serverLang) }
+    // recomposed on sign-in and sign-out; the value itself is read from the store
+    val signedIn by tokens.signedIn.collectAsState()
+    val appToken = remember(signedIn) { tokens.get() }
     PlatformBackHandler(enabled = state.canGoBack) { state.goBack() }
     Column(Modifier.fillMaxSize().background(Siva.c.bg).testTag("web")) {
         if (header != null) header()
         else TopBar(state.title.ifBlank { title }, onBack = { if (!state.goBack()) onBack?.invoke() })
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            PlatformWebView(state, session, Modifier.fillMaxSize())
+            PlatformWebView(state, session, appToken, holder, Modifier.fillMaxSize())
             if (state.loading && state.error == null) {
                 LinearProgressIndicator(
                     progress = { state.progress.coerceIn(0.05f, 1f) },

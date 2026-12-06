@@ -3,6 +3,7 @@ package kz.siva.app.ui.web
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitView
@@ -14,11 +15,22 @@ import platform.Foundation.NSHTTPCookie
 import platform.Foundation.NSHTTPCookieDomain
 import platform.Foundation.NSHTTPCookieName
 import platform.Foundation.NSHTTPCookiePath
+import platform.Foundation.NSHTTPCookieSameSiteLax
+import platform.Foundation.NSHTTPCookieSameSitePolicy
 import platform.Foundation.NSHTTPCookieSecure
 import platform.Foundation.NSHTTPCookieValue
 import platform.Foundation.NSMutableURLRequest
 import platform.Foundation.NSURL
 import platform.Foundation.setValue
+import platform.UIKit.UIAlertAction
+import platform.UIKit.UIAlertActionStyleCancel
+import platform.UIKit.UIAlertActionStyleDefault
+import platform.UIKit.UIAlertController
+import platform.UIKit.UIAlertControllerStyleAlert
+import platform.UIKit.UIApplication
+import platform.UIKit.UITextField
+import platform.UIKit.UIViewController
+import platform.WebKit.WKFrameInfo
 import platform.WebKit.WKHTTPCookieStore
 import platform.WebKit.WKNavigation
 import platform.WebKit.WKNavigationAction
@@ -26,6 +38,8 @@ import platform.WebKit.WKNavigationActionPolicy
 import platform.WebKit.WKNavigationDelegateProtocol
 import platform.WebKit.WKNavigationResponse
 import platform.WebKit.WKNavigationResponsePolicy
+import platform.WebKit.WKNavigationType
+import platform.WebKit.WKUIDelegateProtocol
 import platform.WebKit.WKUserScript
 import platform.WebKit.WKUserScriptInjectionTime
 import platform.WebKit.WKWebView
@@ -37,39 +51,60 @@ import platform.darwin.NSObject
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {}
 
 /**
- * WKWebView of a site page (NOT compiled on the Linux laptop: first compiled by the macOS CI). The session goes into the
- * web view's own cookie store (WKHTTPCookieStore) before the first load; the chrome-hiding <style> is a user script at
- * document start (so it also survives the site's client-side navigation); after each load a changed sh_session is
- * written back to the app's token store. File upload (<input type=file>) is built into WKWebView.
+ * WKWebView of a site page (NOT compiled on the Linux laptop: first compiled by the macOS CI), kept in [holder] with
+ * its delegates, so a tab switch reuses it with its typed text and history. The session goes into the web view's own
+ * cookie store (WKHTTPCookieStore) before the first load, HttpOnly and SameSite=Lax like the server's; the
+ * chrome-hiding <style> is a user script at document start (so it also survives the site's client-side navigation);
+ * after each load a changed sh_session is written back to the app's token store. File upload (<input type=file>) is
+ * built into WKWebView; alert/confirm/prompt are UIAlertControllers.
  */
 @OptIn(ExperimentalForeignApi::class)
 @Composable
-actual fun PlatformWebView(state: WebState, session: WebSession, modifier: Modifier) {
-    val delegate = remember(state) { SivaNavDelegate(state, session) }
-    val web = remember(state) {
-        val cfg = WKWebViewConfiguration()
-        cfg.applicationNameForUserAgent = "SIVA-App"
-        cfg.userContentController.addUserScript(
-            WKUserScript(source = WebLinks.HIDE_CHROME_JS, injectionTime = WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart, forMainFrameOnly = true),
-        )
-        WKWebView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0), configuration = cfg).apply {
-            navigationDelegate = delegate
-            allowsBackForwardNavigationGestures = true
+actual fun PlatformWebView(state: WebState, session: WebSession, appToken: String?, holder: WebHolder, modifier: Modifier) {
+    val web = remember(holder, state) {
+        (holder.view as? WKWebView) ?: run {
+            val nav = SivaNavDelegate(state, session)
+            val ui = SivaUIDelegate(session)
+            val cfg = WKWebViewConfiguration()
+            cfg.applicationNameForUserAgent = "SIVA-App"
+            cfg.userContentController.addUserScript(
+                WKUserScript(source = WebLinks.HIDE_CHROME_JS, injectionTime = WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart, forMainFrameOnly = true),
+            )
+            WKWebView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0), configuration = cfg).also { w ->
+                w.navigationDelegate = nav
+                w.UIDelegate = ui
+                w.allowsBackForwardNavigationGestures = true
+                holder.view = w
+                // the view holds its delegates weakly: the holder keeps them alive
+                holder.keep = listOf(nav, ui)
+                holder.release = { w.stopLoading(); w.navigationDelegate = null; w.UIDelegate = null; w.removeFromSuperview() }
+            }
         }
     }
-    state.navigator = remember(web) {
-        object : WebNavigator {
+    SideEffect {
+        // this composition's callbacks (the session carries the navigation lambdas)
+        holder.keep.forEach { d -> (d as? SivaNavDelegate)?.session = session; (d as? SivaUIDelegate)?.session = session }
+        state.navigator = object : WebNavigator {
             override fun canGoBack() = web.canGoBack
             override fun goBack() { web.goBack() }
         }
     }
-    LaunchedEffect(web) {
+    LaunchedEffect(web, appToken) {
         val store = web.configuration.websiteDataStore.httpCookieStore
-        putSession(store, session) { web.loadRequest(request(state.url, session.lang)) }
+        if (!state.started) {
+            state.started = true
+            state.webToken = appToken
+            putSession(store, session, appToken) { web.loadRequest(request(state.url, session.lang)) }
+        } else {
+            val reload = state.tokenChange(appToken) ?: return@LaunchedEffect
+            putSession(store, session, appToken) { if (reload) web.reload() }
+        }
     }
-    LaunchedEffect(state.reloadTick) { if (state.reloadTick > 0) web.reload() }
-    DisposableEffect(web) { onDispose { web.stopLoading(); web.navigationDelegate = null } }
-    UIKitView(factory = { web }, modifier = modifier)
+    LaunchedEffect(web, state.reloadTick) {
+        if (state.reloadTick > state.reloadDone) { state.reloadDone = state.reloadTick; web.reload() }
+    }
+    DisposableEffect(web) { onDispose { web.removeFromSuperview() } }
+    UIKitView(factory = { web.removeFromSuperview(); web }, modifier = modifier)
 }
 
 private fun request(url: String, lang: String): NSMutableURLRequest {
@@ -78,15 +113,20 @@ private fun request(url: String, lang: String): NSMutableURLRequest {
     return r
 }
 
-/** the app's token as the page's sh_session (host-only, Secure on https); signed out: any old sh_session removed */
-private fun putSession(store: WKHTTPCookieStore, s: WebSession, then: () -> Unit) {
+/** the site's sh_session cookies in [store] (host-only, or a leading-dot domain of the same host) */
+internal fun sessionCookies(all: List<*>?, host: String): List<NSHTTPCookie> =
+    all.orEmpty().filterIsInstance<NSHTTPCookie>().filter { it.name == "sh_session" && it.domain.trimStart('.').equals(host, true) }
+
+/** the token as the page's sh_session (host-only, HttpOnly, SameSite=Lax, Secure on https); null: any old one removed */
+internal fun putSession(store: WKHTTPCookieStore, s: WebSession, token: String?, then: () -> Unit) {
     store.getAllCookies { all ->
-        val old = all.orEmpty().filterIsInstance<NSHTTPCookie>().filter { it.name == "sh_session" && it.domain.trimStart('.').equals(s.host, true) }
-        val token = s.token
+        val old = sessionCookies(all, s.host)
         fun add() {
             if (token.isNullOrEmpty()) { then(); return }
             val props = mutableMapOf<Any?, Any?>(
                 NSHTTPCookieName to "sh_session", NSHTTPCookieValue to token, NSHTTPCookieDomain to s.host, NSHTTPCookiePath to "/",
+                // no public constant for HttpOnly: the property key is the attribute name
+                "HttpOnly" to "TRUE", NSHTTPCookieSameSitePolicy to NSHTTPCookieSameSiteLax,
             )
             if (s.secure) props[NSHTTPCookieSecure] = "TRUE"
             val c = NSHTTPCookie.cookieWithProperties(props)
@@ -101,19 +141,24 @@ private fun putSession(store: WKHTTPCookieStore, s: WebSession, then: () -> Unit
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private class SivaNavDelegate(private val state: WebState, private val session: WebSession) : NSObject(), WKNavigationDelegateProtocol {
-    private var last: String? = session.token
-
+private class SivaNavDelegate(private val state: WebState, var session: WebSession) : NSObject(), WKNavigationDelegateProtocol {
     override fun webView(webView: WKWebView, decidePolicyForNavigationAction: WKNavigationAction, decisionHandler: (WKNavigationActionPolicy) -> Unit) {
-        val url = decidePolicyForNavigationAction.request.URL?.absoluteString ?: ""
-        if (!WebLinks.staysInside(url, session.origin)) {
-            session.openOutside(url)
+        val action = decidePolicyForNavigationAction
+        val url = action.request.URL?.absoluteString ?: ""
+        val frame = action.targetFrame
+        // null target = a new window (target=_blank, window.open): treated as the main frame
+        val main = frame == null || frame.mainFrame
+        // the main frame goes outside for a tapped link, a new window, or a script/redirect; a form post or a
+        // back/forward/reload to another host is only dropped
+        val outside = frame == null || action.navigationType == WKNavigationType.WKNavigationTypeLinkActivated ||
+            action.navigationType == WKNavigationType.WKNavigationTypeOther
+        if (!session.route(url, main, mayOpenOutside = outside)) {
             decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyCancel)
             return
         }
         // target=_blank on the site: open it in this view
-        if (decidePolicyForNavigationAction.targetFrame == null) {
-            webView.loadRequest(decidePolicyForNavigationAction.request)
+        if (frame == null) {
+            webView.loadRequest(action.request)
             decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyCancel)
             return
         }
@@ -122,7 +167,7 @@ private class SivaNavDelegate(private val state: WebState, private val session: 
 
     /** a file the view cannot show (a PDF it can; a .docx or a zip it cannot) is handed to the system */
     override fun webView(webView: WKWebView, decidePolicyForNavigationResponse: WKNavigationResponse, decisionHandler: (WKNavigationResponsePolicy) -> Unit) {
-        if (!decidePolicyForNavigationResponse.canShowMIMEType) {
+        if (decidePolicyForNavigationResponse.forMainFrame && !decidePolicyForNavigationResponse.canShowMIMEType) {
             decidePolicyForNavigationResponse.response.URL?.absoluteString?.let { session.openOutside(it) }
             decisionHandler(WKNavigationResponsePolicy.WKNavigationResponsePolicyCancel)
             return
@@ -162,9 +207,47 @@ private class SivaNavDelegate(private val state: WebState, private val session: 
 
     private fun syncSession(webView: WKWebView) {
         webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { all ->
-            val now = all.orEmpty().filterIsInstance<NSHTTPCookie>()
-                .firstOrNull { it.name == "sh_session" && it.domain.trimStart('.').equals(session.host, true) }?.value?.takeIf { it.isNotEmpty() }
-            if (now != last) { last = now; session.onToken(now) }
+            val now = sessionCookies(all, session.host).firstOrNull()?.value?.takeIf { it.isNotEmpty() }
+            if (now != state.webToken) { state.webToken = now; session.onToken(now) }
         }
+    }
+}
+
+/** window.alert / confirm / prompt as native alerts; without a UI delegate WKWebView answers confirm() with false */
+private class SivaUIDelegate(var session: WebSession) : NSObject(), WKUIDelegateProtocol {
+    private val ru get() = session.lang == "ru"
+    private val ok get() = "OK"
+    private val cancel get() = if (ru) "Отмена" else "Болдырмау"
+
+    override fun webView(webView: WKWebView, runJavaScriptAlertPanelWithMessage: String, initiatedByFrame: WKFrameInfo, completionHandler: () -> Unit) {
+        val a = UIAlertController.alertControllerWithTitle(null, runJavaScriptAlertPanelWithMessage, UIAlertControllerStyleAlert)
+        a.addAction(UIAlertAction.actionWithTitle(ok, UIAlertActionStyleDefault) { _ -> completionHandler() })
+        if (!present(a)) completionHandler()
+    }
+
+    override fun webView(webView: WKWebView, runJavaScriptConfirmPanelWithMessage: String, initiatedByFrame: WKFrameInfo, completionHandler: (Boolean) -> Unit) {
+        val a = UIAlertController.alertControllerWithTitle(null, runJavaScriptConfirmPanelWithMessage, UIAlertControllerStyleAlert)
+        a.addAction(UIAlertAction.actionWithTitle(cancel, UIAlertActionStyleCancel) { _ -> completionHandler(false) })
+        a.addAction(UIAlertAction.actionWithTitle(ok, UIAlertActionStyleDefault) { _ -> completionHandler(true) })
+        if (!present(a)) completionHandler(false)
+    }
+
+    override fun webView(webView: WKWebView, runJavaScriptTextInputPanelWithPrompt: String, defaultText: String?, initiatedByFrame: WKFrameInfo, completionHandler: (String?) -> Unit) {
+        val a = UIAlertController.alertControllerWithTitle(null, runJavaScriptTextInputPanelWithPrompt, UIAlertControllerStyleAlert)
+        a.addTextFieldWithConfigurationHandler { tf -> tf?.text = defaultText }
+        a.addAction(UIAlertAction.actionWithTitle(cancel, UIAlertActionStyleCancel) { _ -> completionHandler(null) })
+        a.addAction(UIAlertAction.actionWithTitle(ok, UIAlertActionStyleDefault) { _ ->
+            completionHandler((a.textFields?.firstOrNull() as? UITextField)?.text ?: "")
+        })
+        if (!present(a)) completionHandler(null)
+    }
+
+    /** on the top-most view controller; false when there is none (the page then gets the default answer) */
+    private fun present(a: UIAlertController): Boolean {
+        var vc: UIViewController? = UIApplication.sharedApplication.keyWindow?.rootViewController
+        while (vc?.presentedViewController != null) vc = vc.presentedViewController
+        val top = vc ?: return false
+        top.presentViewController(a, animated = true, completion = null)
+        return true
     }
 }

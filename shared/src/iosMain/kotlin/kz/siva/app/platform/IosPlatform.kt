@@ -24,8 +24,10 @@ import org.koin.dsl.module
 import platform.CoreFoundation.CFDictionaryRef
 import platform.CoreFoundation.CFTypeRefVar
 import platform.Foundation.NSData
+import platform.Foundation.NSDate
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
+import platform.Foundation.distantPast
 import platform.Foundation.NSString
 import platform.Foundation.NSURL
 import platform.Foundation.NSUTF8StringEncoding
@@ -128,7 +130,7 @@ class IosWebCookies : WebCookies {
     /** the app's web views only ever show the site: every kind of website data of the default store goes */
     override fun clearAll(origin: String) {
         dispatch_async(dispatch_get_main_queue()) {
-            WKWebsiteDataStore.defaultDataStore().removeDataOfTypes(WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince = platform.Foundation.NSDate.distantPast) {}
+            WKWebsiteDataStore.defaultDataStore().removeDataOfTypes(WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince = NSDate.distantPast) {}
         }
     }
 }

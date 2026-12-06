@@ -1,6 +1,8 @@
 package kz.siva.app.ui
 
 import kz.siva.app.platform.urlEncode
+import kz.siva.app.platform.argString
+import kz.siva.app.platform.testTagsAsResourceIdCompat
 import kz.siva.app.platform.urlDecode
 import kz.siva.app.platform.LocalPlatform
 import kz.siva.app.platform.LocalAppEnv
@@ -38,7 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -154,17 +155,17 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
             val entry by nav.currentBackStackEntryAsState()
             val route = entry?.destination?.route
             val unread by vm.unread.collectAsStateWithLifecycle()
-            Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.background(Siva.c.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+            Column(Modifier.fillMaxSize().testTagsAsResourceIdCompat().background(Siva.c.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 Box(Modifier.weight(1f).statusBarsPadding()) {
                     val start = remember { if (s.onboarded) Routes.HOME else Routes.ONBOARDING }
                     NavHost(nav, startDestination = start) {
                         composable(Routes.ONBOARDING) { OnboardingScreen(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } }) }
                         composable(Routes.HOME) { HomeScreen(nav) }
-                        composable(Routes.SECTIONS, arguments = listOf(navArgument("s") { type = NavType.StringType; defaultValue = "" }, navArgument("t") { type = NavType.StringType; defaultValue = "" })) { e -> SectionsScreen(nav, e.arguments?.getString("s").orEmpty(), e.arguments?.getString("t").orEmpty()) }
+                        composable(Routes.SECTIONS, arguments = listOf(navArgument("s") { type = NavType.StringType; defaultValue = "" }, navArgument("t") { type = NavType.StringType; defaultValue = "" })) { e -> SectionsScreen(nav, e.argString("s").orEmpty(), e.argString("t").orEmpty()) }
                         composable(Routes.CALENDAR) { CalendarScreen(nav) }
                         composable(Routes.INBOX) { InboxScreen(nav) }
                         composable(Routes.PROFILE) { ProfileScreen(nav) }
-                        composable(Routes.DETAIL) { e -> DetailScreen(nav, urlDecode(e.arguments?.getString("ref").orEmpty())) }
+                        composable(Routes.DETAIL) { e -> DetailScreen(nav, urlDecode(e.argString("ref").orEmpty())) }
                         composable(Routes.TIMETABLE) { TimetableScreen(nav) }
                         composable(Routes.SIGNIN) { SignInScreen(nav) }
                         composable(Routes.CONSENT) { ConsentScreen(nav) }
@@ -173,17 +174,17 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
                         composable(Routes.LICENCES) { LicencesScreen(nav) }
                         composable(Routes.SERVICES) { kz.siva.app.services.ServicesScreen(nav) }
                         composable(Routes.PRINT) { kz.siva.app.services.PrintShopsScreen(nav) }
-                        composable(Routes.PRINT_NEW) { e -> kz.siva.app.services.PrintNewScreen(nav, e.arguments?.getString("id")?.toLongOrNull() ?: 0) }
-                        composable(Routes.PRINT_JOB) { e -> kz.siva.app.services.PrintJobScreen(nav, e.arguments?.getString("id")?.toLongOrNull() ?: 0) }
+                        composable(Routes.PRINT_NEW) { e -> kz.siva.app.services.PrintNewScreen(nav, e.argString("id")?.toLongOrNull() ?: 0) }
+                        composable(Routes.PRINT_JOB) { e -> kz.siva.app.services.PrintJobScreen(nav, e.argString("id")?.toLongOrNull() ?: 0) }
                         composable(Routes.LOSTFOUND) { kz.siva.app.services.LostFoundScreen(nav) }
                         composable(Routes.MAP) { kz.siva.app.services.MapScreen(nav) }
                         composable(Routes.CLUBS) { kz.siva.app.services.ClubsScreen(nav) }
-                        composable(Routes.CLUB) { e -> kz.siva.app.services.ClubScreen(nav, e.arguments?.getString("id")?.toLongOrNull() ?: 0) }
+                        composable(Routes.CLUB) { e -> kz.siva.app.services.ClubScreen(nav, e.argString("id")?.toLongOrNull() ?: 0) }
                         composable(Routes.GRADES) { kz.siva.app.services.GradesScreen(nav) }
                         composable(Routes.APPS) { kz.siva.app.services.ApplicationsScreen(nav) }
                         composable(Routes.CAFE) { kz.siva.app.services.CafeListScreen(nav) }
-                        composable(Routes.CAFE_MENU) { e -> kz.siva.app.services.CafeMenuScreen(nav, e.arguments?.getString("id")?.toLongOrNull() ?: 0) }
-                        composable(Routes.CAFE_ORDER) { e -> kz.siva.app.services.CafeOrderScreen(nav, e.arguments?.getString("id")?.toLongOrNull() ?: 0) }
+                        composable(Routes.CAFE_MENU) { e -> kz.siva.app.services.CafeMenuScreen(nav, e.argString("id")?.toLongOrNull() ?: 0) }
+                        composable(Routes.CAFE_ORDER) { e -> kz.siva.app.services.CafeOrderScreen(nav, e.argString("id")?.toLongOrNull() ?: 0) }
                     }
                 }
                 if (TABS.any { it.route == route }) BottomBar(nav, route, unread)

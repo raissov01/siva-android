@@ -106,7 +106,7 @@ private class SivaNavDelegate(private val state: WebState, private val session: 
 
     override fun webView(webView: WKWebView, decidePolicyForNavigationAction: WKNavigationAction, decisionHandler: (WKNavigationActionPolicy) -> Unit) {
         val url = decidePolicyForNavigationAction.request.URL?.absoluteString ?: ""
-        if (!WebLinks.staysInside(url, session.host)) {
+        if (!WebLinks.staysInside(url, session.origin)) {
             session.openOutside(url)
             decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyCancel)
             return

@@ -76,14 +76,106 @@ class WebSession(
 
 /** URL rules shared by both platforms. Pure. */
 object WebLinks {
-    fun hostOf(url: String): String = url.substringAfter("://", "").substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':').lowercase()
+    /** scheme + host + port of an absolute hierarchical URL, lower-cased, the port made explicit */
+    data class Origin(val scheme: String, val host: String, val port: Int)
 
-    /** a page of the site stays in the web view; any other host (or scheme: tel:, mailto:, intent:) opens outside */
-    fun staysInside(url: String, siteHost: String): Boolean {
-        val scheme = url.substringBefore(':', "").lowercase()
-        if (scheme != "http" && scheme != "https") return url.startsWith("about:") || url.startsWith("blob:") || url.startsWith("data:")
-        return hostOf(url) == siteHost.lowercase()
+    private fun defaultPort(scheme: String) = when (scheme) { "https" -> 443; "http" -> 80; else -> -1 }
+
+    /** the URL's scheme, lower-cased ("" when it has none) */
+    fun schemeOf(url: String): String {
+        val s = url.trim().substringBefore(':', "")
+        val ok = s.isNotEmpty() && s[0].isLetter() && s.all { it.isLetterOrDigit() || it == '+' || it == '-' || it == '.' }
+        return if (ok) s.lowercase() else ""
     }
+
+    /**
+     * The origin of an http(s) URL, or null when it is not one or cannot be trusted: any userinfo
+     * (https://site:x@evil.tld/ is evil.tld to the browser), an empty or malformed host or port. The authority ends at
+     * the first '/', '?', '#' or '\' (browsers read a backslash as '/' in http(s) URLs).
+     */
+    fun originOf(url: String): Origin? {
+        val u = url.trim()
+        val scheme = schemeOf(u)
+        if (scheme != "http" && scheme != "https") return null
+        val rest = u.substring(scheme.length + 1)
+        if (!rest.startsWith("//")) return null
+        val afterSlashes = rest.substring(2)
+        val end = afterSlashes.indexOfFirst { it == '/' || it == '?' || it == '#' || it == '\\' }.let { if (it < 0) afterSlashes.length else it }
+        val authority = afterSlashes.substring(0, end)
+        if (authority.isEmpty() || '@' in authority) return null
+        val host: String
+        val portText: String?
+        if (authority.startsWith("[")) {
+            val close = authority.indexOf(']')
+            if (close < 0) return null
+            host = authority.substring(0, close + 1)
+            val tail = authority.substring(close + 1)
+            portText = if (tail.isEmpty()) null else if (tail.startsWith(":")) tail.substring(1) else return null
+        } else {
+            host = authority.substringBefore(':')
+            portText = if (':' in authority) authority.substringAfter(':') else null
+        }
+        if (host.isEmpty()) return null
+        val port = when {
+            portText == null || portText.isEmpty() -> defaultPort(scheme)
+            portText.all { it in '0'..'9' } && portText.length <= 5 -> portText.toInt().takeIf { it in 1..65535 } ?: return null
+            else -> return null
+        }
+        return Origin(scheme, host.lowercase(), port)
+    }
+
+    /** the host of the site's base URL, for its host-only cookie ("" when the base URL is not http(s)) */
+    fun hostOf(url: String): String = originOf(url)?.host?.removePrefix("[")?.removeSuffix("]") ?: ""
+
+    /**
+     * A page of the site stays in the web view: exactly the base URL's scheme, host and port (so https only, except a
+     * local http debug backend), no userinfo. about:blank stays (an empty frame); blob: only when made by the site itself.
+     * Everything else (other hosts, other ports, http on an https site, data:, javascript:, tel:, intent:) does not.
+     */
+    fun staysInside(url: String, base: String): Boolean {
+        val site = originOf(base) ?: return false
+        return when (schemeOf(url)) {
+            "about" -> url.trim().lowercase().let { it == "about:blank" || it.startsWith("about:blank#") || it.startsWith("about:blank?") }
+            "blob" -> originOf(url.trim().substring(5)) == site
+            "http", "https" -> originOf(url) == site
+            else -> false
+        }
+    }
+
+    /** schemes a link may hand to the phone (the system browser, mail, dialer, maps); intent:, file:, custom ones are dropped */
+    private val OUTSIDE_SCHEMES = setOf("https", "http", "mailto", "tel", "geo")
+
+    /** a link that leaves the web view may be opened by the system: an allowed scheme, and an http(s) URL with a sound origin */
+    fun canOpenOutside(url: String): Boolean {
+        val scheme = schemeOf(url)
+        if (scheme !in OUTSIDE_SCHEMES) return false
+        return if (scheme == "http" || scheme == "https") originOf(url) != null else true
+    }
+
+    /** the site's Google sign-in entry (lib/account.ts googleStartUrl), not with link=1 (attaching Google to an account) */
+    const val GOOGLE_START = "/api/auth/google/start"
+
+    /** a navigation to the site's [GOOGLE_START] (any query): it never loads inside the web view */
+    fun isGoogleStart(url: String, base: String): Boolean {
+        val site = originOf(base) ?: return false
+        if (originOf(url) != site) return false
+        val a = url.trim().substringAfter("//")
+        val i = a.indexOfFirst { it == '/' || it == '?' || it == '#' }
+        val path = if (i < 0) "" else a.substring(i).substringBefore('#').substringBefore('?')
+        return path.trimEnd('/') == GOOGLE_START
+    }
+
+    /**
+     * A navigation to the site's own sign-in entry: Google refuses embedded web views and the session would land in the
+     * system browser, so the app's native sign-in opens instead. The site has no sign-in page (its sign-in is a sheet
+     * inside the page, /welcome is the public landing); the only URL that starts a sign-in is [GOOGLE_START] without
+     * link=1 (link=1 attaches Google to a signed-in account, which the app cannot do: that navigation is just dropped).
+     */
+    fun isSignInEntry(url: String, base: String): Boolean =
+        isGoogleStart(url, base) && url.substringBefore('#').substringAfter('?', "").split('&').none { it == "link=1" }
+
+    /** a sub-frame (iframe) may load the web's ordinary content schemes; it is never sent outside */
+    fun frameMayLoad(url: String): Boolean = schemeOf(url) in setOf("https", "http", "about", "blob", "data")
 
     /** the value of sh_session in a Cookie header line ("a=1; sh_session=xyz; b=2"), null when absent or empty */
     fun sessionOf(cookieHeader: String?): String? = cookieHeader?.split(';')?.map { it.trim() }

@@ -93,7 +93,7 @@ actual fun PlatformWebView(state: WebState, session: WebSession, modifier: Modif
 private class SivaWebClient(private val state: WebState, private val session: WebSession) : WebViewClient() {
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val url = request.url.toString()
-        if (WebLinks.staysInside(url, session.host)) return false
+        if (WebLinks.staysInside(url, session.origin)) return false
         session.openOutside(url)
         return true
     }
@@ -145,7 +145,7 @@ private fun download(ctx: Context, url: String, ua: String?, disposition: String
         .setTitle(name)
         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
         .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
-    if (WebLinks.staysInside(url, session.host)) CookieManager.getInstance().getCookie(url)?.let { req.addRequestHeader("Cookie", it) }
+    if (WebLinks.staysInside(url, session.origin)) CookieManager.getInstance().getCookie(url)?.let { req.addRequestHeader("Cookie", it) }
     ua?.let { req.addRequestHeader("User-Agent", it) }
     runCatching { (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req) }
         .onFailure { session.openOutside(url) }

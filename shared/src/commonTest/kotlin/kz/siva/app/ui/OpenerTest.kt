@@ -79,15 +79,73 @@ class OpenerTest {
 }
 
 class WebLinksTest {
+    private val base = "https://studenthub.studywithraissov.com"
+    private val site = "studenthub.studywithraissov.com"
+
     @Test fun insideOrOutside() {
-        val host = "studenthub.studywithraissov.com"
-        assertTrue(WebLinks.staysInside("https://studenthub.studywithraissov.com/grants?t=x", host))
-        assertTrue(!WebLinks.staysInside("https://t.me/raissov01", host))
-        assertTrue(!WebLinks.staysInside("https://evil.com/?studenthub.studywithraissov.com", host))
-        assertTrue(!WebLinks.staysInside("mailto:a@b.kz", host))
-        assertTrue(!WebLinks.staysInside("tel:+7700", host))
-        assertTrue(WebLinks.staysInside("blob:https://x/1", host))
+        assertTrue(WebLinks.staysInside("https://$site/grants?t=x", base))
+        assertTrue(WebLinks.staysInside("https://$site", base))
+        assertTrue(WebLinks.staysInside("https://$site:443/ai", base))
+        assertTrue(!WebLinks.staysInside("https://t.me/raissov01", base))
+        assertTrue(!WebLinks.staysInside("https://evil.com/?$site", base))
+        assertTrue(!WebLinks.staysInside("mailto:a@b.kz", base))
+        assertTrue(!WebLinks.staysInside("tel:+7700", base))
+        assertTrue(WebLinks.staysInside("blob:https://$site/1f2e", base))
+        assertTrue(!WebLinks.staysInside("blob:https://evil.tld/1f2e", base))
         assertEquals("127.0.0.1", WebLinks.hostOf("http://127.0.0.1:8080/ai"))
+    }
+
+    /** the review's cases: userinfo, look-alike hosts, other ports and schemes stay out */
+    @Test fun sameHostCannotBeFaked() {
+        val out = listOf(
+            "https://$site:x@evil.tld/login",
+            "https://$site:x@evil.tld/",
+            "https://$site@evil.tld",
+            "https://user@$site/",
+            "https://$site.evil.tld/",
+            "https://evil.tld/$site",
+            "https://$site:8443/",
+            "http://$site/",
+            "data:text/html,<h1>x</h1>",
+            "javascript:alert(1)",
+            "https://$site./",
+            "https://$site:abc/x",
+            "https:$site/x",
+            "file:///etc/hosts",
+            "intent://scan/#Intent;scheme=zxing;end",
+            "about:srcdoc",
+        )
+        for (u in out) assertTrue(!WebLinks.staysInside(u, base), u)
+        assertTrue(WebLinks.staysInside("about:blank", base))
+        assertTrue(WebLinks.staysInside("HTTPS://STUDENTHUB.StudyWithRaissov.COM/ai", base))
+        // a backslash ends the authority the way the browser reads it: this URL IS the site
+        assertTrue(WebLinks.staysInside("https://$site\\@evil.tld/", base))
+        assertEquals(null, WebLinks.originOf("https://$site:x@evil.tld/"))
+        assertEquals(WebLinks.Origin("https", site, 443), WebLinks.originOf("https://$site/x"))
+    }
+
+    @Test fun debugBackendKeepsItsOwnSchemeAndPort() {
+        val dev = "http://10.0.2.2:8080"
+        assertTrue(WebLinks.staysInside("http://10.0.2.2:8080/ai", dev))
+        assertTrue(!WebLinks.staysInside("http://10.0.2.2/ai", dev))
+        assertTrue(!WebLinks.staysInside("https://10.0.2.2:8080/ai", dev))
+        assertEquals("10.0.2.2", WebLinks.hostOf(dev))
+    }
+
+    @Test fun onlySafeSchemesOpenOutside() {
+        for (u in listOf("https://t.me/x", "http://example.kz", "mailto:a@b.kz", "tel:+77001234567", "geo:51.1,71.4")) assertTrue(WebLinks.canOpenOutside(u), u)
+        for (u in listOf("intent://x#Intent;end", "file:///sdcard/a.pdf", "content://x/y", "javascript:alert(1)", "data:text/html,x",
+            "market://details?id=x", "sms:+7700", "https://a:b@evil.tld/", "about:blank", "")) assertTrue(!WebLinks.canOpenOutside(u), u)
+    }
+
+    @Test fun googleSignInGoesNative() {
+        assertTrue(WebLinks.isSignInEntry("$base/api/auth/google/start?next=%2Fai&lang=kk", base))
+        assertTrue(WebLinks.isSignInEntry("$base/api/auth/google/start", base))
+        assertTrue(!WebLinks.isSignInEntry("$base/api/auth/google/start?next=%2Fprofile&link=1", base))
+        assertTrue(WebLinks.isGoogleStart("$base/api/auth/google/start?next=%2Fprofile&link=1", base))
+        assertTrue(!WebLinks.isSignInEntry("https://evil.tld/api/auth/google/start", base))
+        assertTrue(!WebLinks.isSignInEntry("$base/api/auth/google/callback?code=x", base))
+        assertTrue(!WebLinks.isSignInEntry("$base/welcome", base))
     }
 
     @Test fun sessionCookie() {

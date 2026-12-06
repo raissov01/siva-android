@@ -11,6 +11,11 @@ import kz.siva.app.feature.campus.market.MarketGridViewModel
 import kz.siva.app.feature.campus.market.MarketItemViewModel
 import kz.siva.app.feature.campus.market.MarketMineViewModel
 import kz.siva.app.feature.campus.market.MarketPublishViewModel
+import kz.siva.app.feature.campus.roommates.RmListingViewModel
+import kz.siva.app.feature.campus.roommates.RmNewViewModel
+import kz.siva.app.feature.campus.roommates.RmRequestsViewModel
+import kz.siva.app.feature.campus.roommates.RoommatesApi
+import kz.siva.app.feature.campus.roommates.RoommatesHomeViewModel
 import kz.siva.app.net.MeResp
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
@@ -36,4 +41,10 @@ val campusFeatureModule = module {
     viewModelOf(::MarketItemViewModel)
     viewModelOf(::MarketPublishViewModel)
     viewModelOf(::MarketMineViewModel)
+
+    single { RoommatesApi(get()) }
+    viewModelOf(::RoommatesHomeViewModel)
+    viewModelOf(::RmListingViewModel)
+    viewModelOf(::RmNewViewModel)
+    viewModelOf(::RmRequestsViewModel)
 }

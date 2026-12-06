@@ -90,11 +90,11 @@ class QaTest {
         s.script.answer(body = emptyList)
         vm.load()
         assertEquals("/api/qa/questions?subject=%D0%9C%D0%B0%D1%82%20%D0%B0%D0%BD", s.path())
-        assertEquals(emptyList<Any>(), vm.state.value.data)
+        assertTrue(vm.state.value.data!!.isEmpty())
         s.script.answer(404, errorJson("not_found", "Бет табылмады"))
         vm.load()
         assertEquals("Бет табылмады", vm.state.value.error?.message)
-        assertEquals(emptyList<Any>(), vm.state.value.data)
+        assertTrue(vm.state.value.data!!.isEmpty())
     }
 
     @Test fun offlineIsReportedNotThrown() = runTest {

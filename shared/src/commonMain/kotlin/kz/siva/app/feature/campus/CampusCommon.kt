@@ -124,6 +124,29 @@ object TextRules {
     fun len(s: String) = s.trim().let { t -> var n = 0; var i = 0; while (i < t.length) { i += if (t[i].isHighSurrogate()) 2 else 1; n++ }; n }
 }
 
+/** the client's copy of the server's rule messages (frontend/src/lib/community.ts RULE_MSG), shown before sending */
+object RuleMessages {
+    private val map = mapOf(
+        "bad_text" to Triple("Мәтін тым қысқа не тым ұзын.", "Текст слишком короткий или слишком длинный.", "The text is too short or too long."),
+        "has_contact" to Triple("Мәтінге телефон, @username не сілтеме жазбаңыз: байланыс екі жақ келіскенде ғана ашылады.",
+            "Не пишите в тексте телефон, @username или ссылку: контакты открываются только по согласию обеих сторон.",
+            "Do not put a phone number, @username or link in the text: contacts open only when both sides agree."),
+        "bad_budget" to Triple("Бюджет: 5 000 – 1 000 000 ₸, ең азы ең көбінен аспасын.", "Бюджет: 5 000 – 1 000 000 ₸, минимум не больше максимума.",
+            "Budget: 5 000 - 1 000 000 KZT, the minimum must not exceed the maximum."),
+        "bad_move_in" to Triple("Көшу күні бүгіннен бастап 6 ай ішінде болсын.", "Дата заезда — в ближайшие 6 месяцев.", "The move-in date must be within the next 6 months."),
+        "need_gender" to Triple("«Тек өз жынысым» шарты үшін жынысыңызды белгілеңіз (профильде көрсетілмейді).",
+            "Для условия «только мой пол» укажите пол (в профиле не показывается).", "For the \"my gender only\" condition, set your gender (it is not shown in the profile)."),
+        "bad_tags" to Triple("Тегтер: 5-ке дейін, әрқайсысы 2–24 әріп не цифр.", "Теги: до 5, каждый 2–24 буквы или цифры.", "Tags: up to 5, each 2-24 letters or digits."),
+    )
+    fun of(code: String, lang: Lang): String? = map[code]?.let { lang.t(it.first, it.second, it.third) }
+}
+
+/** 1234567 -> "1 234 567 ₸" */
+fun tenge(n: Long): String {
+    val d = n.toString().reversed().chunked(3).joinToString(" ").reversed()
+    return "$d ₸"
+}
+
 /** «бүгін / кеше / N күн бұрын» exactly as the site's agoDays */
 fun agoDays(n: Int, lang: Lang): String {
     if (n <= 0) return lang.t("бүгін", "сегодня", "today")
@@ -176,7 +199,7 @@ fun reportText(r: ReportReason, text: String, lang: Lang): String =
 
 /** the site's ReportSheet. [send] throws ApiException on failure (shown verbatim) and may return its own thank-you text. */
 @Composable
-fun ReportDialog(onDismiss: () -> Unit, reasons: List<ReportReason> = CommonReportReasons, maxText: Int = 200, send: suspend (reason: ReportReason, text: String) -> String?) {
+fun ReportDialog(onDismiss: () -> Unit, reasons: List<ReportReason> = CommonReportReasons, maxText: Int = 200, extra: (@Composable () -> Unit)? = null, send: suspend (reason: ReportReason, text: String) -> String?) {
     var reason by remember { mutableStateOf<ReportReason?>(null) }
     var text by remember { mutableStateOf("") }
     var err by remember { mutableStateOf<String?>(null) }
@@ -194,6 +217,7 @@ fun ReportDialog(onDismiss: () -> Unit, reasons: List<ReportReason> = CommonRepo
             else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 reasons.forEach { r -> Chip(lang.t(r.kk, r.ru, r.en), reason == r, { reason = r }, Modifier.fillMaxWidth()) }
                 SField(text, { if (it.length <= maxText) text = it }, tr("Толығырақ (міндетті емес)", "Подробнее (необязательно)", "Details (optional)"))
+                extra?.invoke()
                 ErrorText(err)
             }
         },
@@ -234,5 +258,23 @@ internal fun LabeledCheck(label: String, checked: Boolean, onChange: (Boolean) -
     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         androidx.compose.material3.Checkbox(checked, onChange)
         Text(label, style = MaterialTheme.typography.bodyMedium, color = Siva.c.text, modifier = Modifier.weight(1f))
+    }
+}
+
+/** the other side's contact, shown only after both agreed; with the meeting safety note (community-ui ContactCard) */
+@Composable
+fun ContactCard(name: String, username: String?, email: String?, telegramUrl: String?, title: String, modifier: Modifier = Modifier) {
+    val platform = kz.siva.app.platform.LocalPlatform.current
+    SCard(modifier.fillMaxWidth(), border = Siva.c.ink[2]) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = Siva.c.text)
+        Text(name.ifBlank { tr("Студент", "Студент", "Student") }, style = MaterialTheme.typography.bodyMedium, color = Siva.c.text)
+        if (!username.isNullOrBlank()) Text("@$username", style = MaterialTheme.typography.bodySmall, color = Siva.c.muted)
+        if (!email.isNullOrBlank()) Text(email, style = MaterialTheme.typography.bodySmall, color = Siva.c.muted)
+        if (!telegramUrl.isNullOrBlank()) SButton(tr("Telegram-да жазу", "Написать в Telegram", "Message on Telegram"), { platform.openUrl(telegramUrl) },
+            Modifier.fillMaxWidth().padding(top = 8.dp), icon = kz.siva.app.ui.icons.SivaIcons.Send)
+        Text(tr("Кездесуді университетте не адам көп жерде өткізіңіз. Алдын ала ақша аудармаңыз, құжатыңыздың көшірмесін жібермеңіз.",
+            "Встречайтесь в университете или в людном месте. Не переводите деньги заранее и не отправляйте копии документов.",
+            "Meet at the university or in a crowded place. Do not transfer money in advance or send copies of your documents."),
+            style = MaterialTheme.typography.bodySmall, color = Siva.c.muted, modifier = Modifier.padding(top = 8.dp))
     }
 }

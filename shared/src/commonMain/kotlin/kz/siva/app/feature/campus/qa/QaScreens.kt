@@ -201,10 +201,7 @@ private fun QaAskScreen(subject: String, onBack: () -> Unit, onOpen: (String) ->
 }
 
 @Composable
-private fun ruleText(code: String): String = when (code) {
-    "bad_tags" -> tr("Тегтер: 2-24 таңба, 5-ке дейін.", "Теги: 2-24 символа, не больше 5.", "Tags: 2-24 characters, at most 5.")
-    else -> tr("Телефон мен @аккаунтты мәтінге жазбаңыз.", "Не пишите телефон и @аккаунт в тексте.", "Do not put a phone number or an @handle in the text.")
-}
+private fun ruleText(code: String): String = kz.siva.app.feature.campus.RuleMessages.of(code, LocalLang.current).orEmpty()
 
 @Composable
 private fun QaThreadScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit, onSignIn: () -> Unit, vm: QaThreadViewModel = koinViewModel(), reports: ReportApi = koinInject()) {

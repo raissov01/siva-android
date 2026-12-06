@@ -117,6 +117,7 @@ object Routes {
     const val ONBOARDING = "onboarding"
     const val HOME = "home"
     const val SECTIONS = "sections?s={s}&t={t}"
+    const val HUB = "hub/{id}"
     const val CALENDAR = "calendar"
     const val INBOX = "inbox"
     const val PROFILE = "profile"
@@ -156,6 +157,7 @@ object Routes {
     fun cafeOrder(id: Long) = "cafe/order/$id"
 
     fun sections(s: String = "", t: String = "") = "sections?s=$s&t=$t"
+    fun hub(id: String) = "hub/$id"
     fun detail(ref: String) = "detail/" + urlEncode(ref)
 }
 
@@ -193,6 +195,7 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
                             WebScreen(urlDecode(e.argString("p") ?: "/"), urlDecode(e.argString("t").orEmpty()), onBack = { nav.popBackStack() })
                         }
                         composable(Routes.SECTIONS, arguments = listOf(navArgument("s") { type = NavType.StringType; defaultValue = "" }, navArgument("t") { type = NavType.StringType; defaultValue = "" })) { e -> SectionsScreen(nav, e.argString("s").orEmpty(), e.argString("t").orEmpty()) }
+                        composable(Routes.HUB) { e -> kz.siva.app.ui.screens.HubScreen(nav, e.argString("id").orEmpty()) }
                         composable(Routes.CALENDAR) { CalendarScreen(nav) }
                         composable(Routes.INBOX) { InboxScreen(nav) }
                         composable(Routes.PROFILE) { ProfileScreen(nav) }

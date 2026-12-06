@@ -41,10 +41,23 @@ class Prefs(private val p: Settings, private val env: AppEnv) {
         _s.value = n
     }
 
+    private fun readReminded(): Set<String> = p.getString("remind", "").split('\n').filter { it.isNotBlank() }.toSet()
+    private val _reminded = MutableStateFlow(readReminded())
+
+    /** «Мерзімді еске сал»: the opportunities whose deadline the student asked to be reminded of (AppState.remind).
+        Only what the student switched on is here: nothing is ever added by itself. */
+    val reminded: StateFlow<Set<String>> = _reminded.asStateFlow()
+
+    fun setReminded(id: String, on: Boolean) {
+        val n = if (on) _reminded.value + id else _reminded.value - id
+        p.putString("remind", n.joinToString("\n"))
+        _reminded.value = n
+    }
+
     val debug: Boolean get() = env.debug
 
     /** API origin: the debug override (Settings → Developer), else the build's default (debug → local, release → prod) */
     val baseUrl: String get() = (value.apiOverride.takeIf { env.debug && it.isNotBlank() } ?: env.defaultApi).trimEnd('/')
 
-    fun clearAll() { for (k in listOf("lang", "theme", "onboarded", "spec", "course", "name", "api")) p.remove(k); _s.value = read() }
+    fun clearAll() { for (k in listOf("lang", "theme", "onboarded", "spec", "course", "name", "api", "remind")) p.remove(k); _s.value = read(); _reminded.value = readReminded() }
 }

@@ -39,14 +39,45 @@ class OpenerTest {
     @Test fun sectionsMapToTheNativeSectionsScreen() {
         assertEquals(native(Routes.sections("jobs")), Opener.target("opps:jobs"))
         assertEquals(native(Routes.sections("intern")), Opener.target("opps:intern"))
-        assertEquals(native(Routes.sections("intern", "grants")), Opener.target("opps:grants"))
-        assertEquals(native(Routes.sections("intern", "mobility")), Opener.target("opps:intern?t=mobility"))
+        assertEquals(native(Routes.sections("jobs", "youth")), Opener.target("opps:jobs?t=youth"))
+        // «Гранттар мен стипендиялар» is a section of its own
+        assertEquals(native(Routes.sections("grants")), Opener.target("opps:grants"))
+        assertEquals(native(Routes.sections("grants", "mobility")), Opener.target("opps:grants?t=mobility"))
+        // the old tabs of «Тағылымдама» resolve like the web's resolveMovedView
+        assertEquals(native(Routes.sections("grants", "mobility")), Opener.target("opps:intern?t=mobility"))
+        assertEquals(native(Routes.sections("grants", "exchange")), Opener.target("opps:intern?t=exchange"))
+        assertEquals(native(Routes.sections("grants", "grants")), Opener.target("opps:intern?t=grants"))
+        assertEquals(native(Routes.sections("intern", "research")), Opener.target("opps:intern?t=research"))
+        assertEquals(native(Routes.sections("intern", "camps")), Opener.target("opps:intern?t=camps"))
+        assertEquals(native(Routes.sections("intern", "wat")), Opener.target("opps:intern?t=wat"))
         assertEquals(native(Routes.sections("events", "hackathons")), Opener.target("opps:events?t=hackathons"))
+        assertEquals(native(Routes.sections("events", "conf")), Opener.target("opps:events?t=conf"))
+        assertEquals(native(Routes.CLUBS), Opener.target("opps:events?t=clubs"))
         assertEquals(native(Routes.sections("courses")), Opener.target("opps:courses"))
         assertEquals(native(Routes.sections("deals")), Opener.target("bonus"))
-        // a web-only sub-tab lands on the section's first tab
-        assertEquals(native(Routes.sections("intern")), Opener.target("opps:intern?t=research"))
+        // a tab the section does not have opens its first tab
+        assertEquals(native(Routes.sections("jobs")), Opener.target("opps:jobs?t=bogus"))
+        assertEquals(native(Routes.sections("jobs")), Opener.target("opps"))
+        // the market (own API, uploads) stays on the site
         assertEquals(OpenTarget.Web("/discounts?t=free"), Opener.target("bonus?t=free"))
+    }
+
+    @Test fun everyOppsViewOfTheCatalogIsNative() {
+        for (m in Nav.MODULES) {
+            if (!m.view.startsWith("opps:")) continue
+            assertTrue(Opener.targetOf(m) is OpenTarget.Native, m.id + " -> " + Opener.targetOf(m))
+        }
+        assertEquals(native(Routes.sections("grants")), Opener.targetOf(Nav.moduleById("grants")!!))
+        assertEquals(native(Routes.sections("events", "hackathons")), Opener.targetOf(Nav.moduleById("hackathons")!!))
+        assertEquals(native(Routes.sections("events", "conf")), Opener.targetOf(Nav.moduleById("fairs")!!))
+    }
+
+    @Test fun categoryListPagesAreNative() {
+        assertEquals(native(Routes.hub("opportunities")), Opener.target("opportunities"))
+        assertEquals(native(Routes.hub("campus-life")), Opener.target("campus-life"))
+        // the master's and the graduate internships abroad keep the site (a 350 KB university catalogue and an estimator)
+        assertEquals(OpenTarget.Web("/masters"), Opener.targetOf(Nav.moduleById("masters")!!))
+        assertEquals(OpenTarget.Web("/grad-internships"), Opener.targetOf(Nav.moduleById("gradintern")!!))
     }
 
     @Test fun tabsAndWeb() {

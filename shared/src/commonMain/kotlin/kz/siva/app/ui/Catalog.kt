@@ -175,7 +175,7 @@ fun AllScreen(nav: NavController, vm: CatalogViewModel = koinViewModel()) {
             item(key = "h-" + sec.hub.id) {
                 val label = lt(sec.hub.label)
                 SectionHead(label, more = if (sec.hub.id == "opportunities" || sec.hub.id == "campus-life") ({
-                    LinkButton(tr("Тізім", "Списком", "List"), { nav.navigate(Routes.web("/" + sec.hub.id, label)) })
+                    LinkButton(tr("Тізім", "Списком", "List"), { nav.navigate(Routes.hub(sec.hub.id)) })
                 }) else null)
             }
             item(key = "g-" + sec.hub.id) { TileGrid(sec.items, open) }

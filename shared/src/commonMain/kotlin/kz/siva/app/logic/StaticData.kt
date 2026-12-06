@@ -46,11 +46,17 @@ object StaticData {
         "sport" to LText("Спорт", "Спорт", "Sport"), "clothes" to LText("Киім", "Одежда", "Clothes"), "lang" to LText("Тіл", "Языки", "Languages"),
         "edu" to LText("Білім", "Обучение", "Education"), "cowork" to LText("Коворкинг", "Коворкинг", "Coworking"),
         "print" to LText("Басып шығару", "Печать", "Printing"),
+        // student perks (online services)
+        "dev" to LText("Әзірлеу", "Разработка", "Development"), "ai" to LText("ЖИ құралдары", "ИИ-инструменты", "AI tools"),
+        "cloud" to LText("Бұлт", "Облако", "Cloud"), "design" to LText("Дизайн", "Дизайн", "Design"),
+        "digital" to LText("Цифрлық сервистер", "Цифровые сервисы", "Digital services"), "learn" to LText("Онлайн оқу", "Онлайн-обучение", "Online learning"),
+        "music" to LText("Музыка", "Музыка", "Music"), "transport" to LText("Көлік", "Транспорт", "Transport"), "other" to LText("Басқа", "Другое", "Other"),
     )
 
     val JOB_TAGS: Map<String, LText> = mapOf(
         "noexp" to LText("Тәжірибесіз", "Без опыта", "No experience"), "daily" to LText("Күнделікті төлем", "Оплата в тот же день", "Paid daily"),
         "remote" to LText("Қашықтан", "Удалённо", "Remote"), "near" to LText("Университетке жақын", "Рядом с вузом", "Near campus"),
+        "evening" to LText("Кешке, сабақтан кейін", "Вечером, после пар", "Evenings, after classes"),
     )
 
     val OPP_TYPES: Map<String, LText> = mapOf(
@@ -58,6 +64,18 @@ object StaticData {
         "intl" to LText("Халықаралық бағдарлама", "Международная программа", "International programme"),
         "company" to LText("Компаниядағы тағылымдама", "Стажировка в компании", "Company internship"),
         "grant" to LText("Грант / байқау", "Грант / конкурс", "Grant / contest"),
+    )
+
+    /** the finer category an AI-structured feed item carries (Opportunity.feed.category) */
+    val FEED_CATS: Map<String, LText> = linkedMapOf(
+        "job" to LText("Жұмыс", "Работа", "Job"), "internship" to LText("Тағылымдама", "Стажировка", "Internship"),
+        "research" to LText("Зерттеу", "Исследования", "Research"), "mobility" to LText("Академиялық ұтқырлық", "Академическая мобильность", "Academic mobility"),
+        "scholarship" to LText("Стипендия", "Стипендия", "Scholarship"), "grant" to LText("Грант", "Грант", "Grant"),
+        "exchange" to LText("Алмасу бағдарламасы", "Программа обмена", "Exchange programme"), "summer" to LText("Жазғы мектеп / бағдарлама", "Летняя школа / программа", "Summer school / programme"),
+        "camp" to LText("Лагерь", "Лагерь", "Camp"), "summit" to LText("Саммит / форум", "Саммит / форум", "Summit / forum"),
+        "hackathon" to LText("Хакатон", "Хакатон", "Hackathon"), "competition" to LText("Байқау", "Конкурс", "Competition"), "olympiad" to LText("Олимпиада", "Олимпиада", "Olympiad"),
+        "startup" to LText("Стартап", "Стартап", "Startup"), "conference" to LText("Конференция", "Конференция", "Conference"), "volunteer" to LText("Еріктілік", "Волонтёрство", "Volunteering"),
+        "course" to LText("Курс", "Курс", "Course"), "other" to LText("Басқа", "Другое", "Other"),
     )
 
     val COURSES: List<Course> = listOf(

@@ -7,9 +7,9 @@ import kz.siva.app.logic.AlmatyDate.toMin
 /** Port of frontend/src/lib/timetable.ts. */
 object Timetable {
     const val MAX_ENTRIES = 80
-    const val NAME_MAX = 120
-    const val ROOM_MAX = 40
-    const val KIND_MAX = 40
+    const val MAX_NAME = 120
+    const val MAX_ROOM = 40
+    const val MAX_KIND = 40
 
     sealed interface Made {
         data class Ok(val entry: ClassEntry) : Made
@@ -21,11 +21,11 @@ object Timetable {
 
     /** an entry for a form's values, or the reason it is not valid (name / time) */
     fun make(id: String, name: String, wd: Int, t: String, end: String, room: String, kind: String): Made {
-        val n = name.trim().take(NAME_MAX)
+        val n = name.trim().take(MAX_NAME)
         if (n.isEmpty()) return Made.BadName
         if (!isHm(t) || (end.isNotEmpty() && (!isHm(end) || toMin(end) <= toMin(t)))) return Made.BadTime
         if (wd !in 0..6) return Made.BadTime
-        return Made.Ok(ClassEntry(id, n, wd, t, end.ifEmpty { addMinutes(t, 50) }, room.trim().take(ROOM_MAX), kind.trim().take(KIND_MAX)))
+        return Made.Ok(ClassEntry(id, n, wd, t, end.ifEmpty { addMinutes(t, 50) }, room.trim().take(MAX_ROOM), kind.trim().take(MAX_KIND)))
     }
 
     fun sorted(list: List<ClassEntry>) = list.sortedWith(compareBy({ it.wd }, { toMin(it.t) }))

@@ -49,6 +49,10 @@ class SocialRepository(
     private val _avail = MutableStateFlow<SocialAvail>(SocialAvail.Unknown)
     val avail: StateFlow<SocialAvail> = _avail.asStateFlow()
 
+    /** bumped by [clearAccount]: an answer that started before is not kept on the device ([keepPage], [ensure]) */
+    @kotlin.concurrent.Volatile var generation: Int = 0
+        private set
+
     private class Probe(val signedIn: Boolean, val avail: SocialAvail, val at: Long)
     private var probe: Probe? = null
     private val lock = Mutex()
@@ -69,6 +73,7 @@ class SocialRepository(
         state like the web's sessionStorage probe. Offline: the last answers saved on the device. */
     suspend fun ensure(force: Boolean = false): SocialAvail = lock.withLock {
         val who = signedIn.value
+        val gen = generation
         probe?.let { p -> if (!force && p.signedIn == who && p.avail !is SocialAvail.Error && now() - p.at < PROBE_TTL) return@withLock p.avail }
         val cfg = try {
             source.config().also { c -> _config.value = c; cache.put(SocialKeys.CONFIG, encodeConfig(c)) }
@@ -81,6 +86,7 @@ class SocialRepository(
         if (!cfg.socialFeed) return@withLock settle(who, SocialAvail.Off)
         val a = try {
             val t = source.topics().topics
+            if (gen != generation) return@withLock SocialAvail.Unknown
             cache.put(topicsKey(who), ApiJson.encodeToString(ListSerializer(SocialTopic.serializer()), t))
             SocialAvail.On(t)
         } catch (e: ApiException) {
@@ -114,7 +120,11 @@ class SocialRepository(
 
     private fun topicsKey(who: Boolean) = SocialKeys.TOPICS + "|" + who
     private fun feedKey(listKey: String) = SocialKeys.FEED + "|" + signedIn.value + "|" + listKey
-    suspend fun keepPage(listKey: String, page: FeedPage) { cache.put(feedKey(listKey), ApiJson.encodeToString(FeedPage.serializer(), page)) }
+    /** keeps [page] for offline, unless the session's data was forgotten since [gen] was read (before the request) */
+    suspend fun keepPage(listKey: String, page: FeedPage, gen: Int = generation) {
+        if (gen != generation) return
+        cache.put(feedKey(listKey), ApiJson.encodeToString(FeedPage.serializer(), page))
+    }
     suspend fun keptPage(listKey: String): FeedPage? = cache.get(feedKey(listKey))?.let { runCatching { ApiJson.decodeFromString(FeedPage.serializer(), it) }.getOrNull() }
 
     /* ---------- «Саған сай» seen marks (device-only, as the web's S.seen) ---------- */
@@ -133,6 +143,7 @@ class SocialRepository(
         ViewModels and go with them. The «Саған сай» seen marks and their switch are the device's own (the site keeps
         S.seen in its device state, which its sign-out keeps): [clearDevice]. */
     fun clearAccount() {
+        generation++
         probe = null
         _variant.value = null
         _avail.value = SocialAvail.Unknown

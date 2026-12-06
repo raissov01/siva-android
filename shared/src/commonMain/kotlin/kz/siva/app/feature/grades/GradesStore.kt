@@ -137,8 +137,19 @@ class GradesStore(private val settings: Settings) {
 
     /* ---------- the last Platonus answer, for offline reading (the website's apiRead copy) ---------- */
 
-    fun plCache(): String? = settings.getStringOrNull(K_PL)
-    fun putPlCache(raw: String) = settings.putString(K_PL, raw)
+    /** the saved copy, only when it was saved for [uid] (0 = no confirmed account: none); another account's copy goes */
+    fun plCache(uid: Long): String? {
+        val raw = settings.getStringOrNull(K_PL) ?: return null
+        if (uid == 0L || settings.getLong(K_PL_UID, 0L) != uid) { dropPlCache(); return null }
+        return raw
+    }
+
+    /** saves [raw] as [uid]'s copy; with no confirmed account (0) nothing is saved */
+    fun putPlCache(uid: Long, raw: String) {
+        if (uid == 0L) return
+        settings.putString(K_PL, raw)
+        settings.putLong(K_PL_UID, uid)
+    }
 
     /** account deletion / «delete all data»: everything of this feature goes, the device-only sheet, plan and marks too.
         A plain sign-out, a 401 or another account drop only the Platonus copy ([dropPlCache]). */
@@ -152,7 +163,7 @@ class GradesStore(private val settings: Settings) {
     fun markHintSeen() = settings.putBoolean(K_HINT, true)
 
     /** drop the saved Platonus copy only (the session ended or another account signed in) */
-    fun dropPlCache() = settings.remove(K_PL)
+    fun dropPlCache() { settings.remove(K_PL); settings.remove(K_PL_UID) }
 
     companion object {
         private const val K_SCORES = "grades.scores.v1"
@@ -163,6 +174,7 @@ class GradesStore(private val settings: Settings) {
         private const val K_UI = "grades.gpaui.v1"
         private const val K_TYPED = "grades.typed.v1:"
         private const val K_PL = "grades.platonus.v1"
+        private const val K_PL_UID = "grades.platonus.uid.v1"
         private const val K_HINT = "grades.sesscalc.hint.v1"
     }
 }

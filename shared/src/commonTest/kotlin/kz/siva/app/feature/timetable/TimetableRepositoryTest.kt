@@ -2,6 +2,7 @@ package kz.siva.app.feature.timetable
 
 import com.russhwolf.settings.MapSettings
 import kotlin.test.Test
+import io.ktor.client.engine.mock.respond
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -84,6 +85,19 @@ class TimetableRepositoryTest {
         assertTrue(s.signedOut)
         assertNull(s.mine)
         assertNull(settings.getStringOrNull(TimetableRepository.KEY))
+    }
+
+    /** the janitor ran while GET /api/groups/mine was on its way: the answer is neither saved nor shown */
+    @Test fun anAnswerArrivingAfterTheSessionWasClearedIsDropped() = runTest {
+        var epoch = 0L
+        val engine = io.ktor.client.engine.mock.MockEngine { _ ->
+            epoch++ // the sign-out happens while the request is in flight
+            respond(TtFixtures.MINE, io.ktor.http.HttpStatusCode.OK)
+        }
+        val late = TimetableRepository(TimetableApi(Api(FakeTokens("tok"), FakeEnv(base), engine)), user, settings, { clock }, epoch = { epoch })
+        late.refresh()
+        assertNull(settings.getStringOrNull(TimetableRepository.KEY))
+        assertNull(late.state.value.mine)
     }
 
     @Test fun signedOutMakesNoRequestAndDropsTheCopy() = runTest {

@@ -96,13 +96,14 @@ class SocialFeedViewModel(private val repo: SocialRepository, private val lang: 
         val lk = listKey(u0)
         _ui.value = u0.copy(list = if (keepPosts) u0.list else null, paused = false, hidden = if (keepPosts) u0.hidden else emptySet())
         loadJob = viewModelScope.launch {
+            val gen = repo.generation
             try {
                 val r = repo.source.feed(FeedQuery(u0.topic, u0.sort, u0.period))
                 repo.rememberVariant(r.reactionVariant)
                 val personalized = u0.topic == "foryou" && r.personalized == true
                 val session = if (repo.rec) (if (personalized && r.sessionId != null) r.sessionId else if (u0.topic == "foryou") null else SocialRepository.viewSessionId()) else null
                 _ui.value = _ui.value.copy(list = ListState(key, r.posts, r.nextCursor, personalized = personalized, session = session), refreshing = false)
-                repo.keepPage(lk, r.copy(sessionId = null))
+                repo.keepPage(lk, r.copy(sessionId = null), gen)
             } catch (e: ApiException) {
                 // a 404 of the personalized tab (FEATURE_SOCIAL_REC turned off meanwhile) is not the feed being off
                 if (u0.topic == "foryou" && e.status == 404) { picked = "all"; load(); return@launch }

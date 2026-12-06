@@ -29,8 +29,15 @@ class SessionJanitor(
     /** the device-only study and chat data, cleared only when the account is deleted */
     private val deviceCaches: List<() -> Unit>,
 ) {
-    /** the account id whose data the device holds; 0 = none */
+    /** the account id whose data the device holds; 0 = none (or not confirmed yet) */
     val owner: Long get() = kv.getLong(OWNER_KEY, 0L)
+
+    /**
+     * Bumped each time an account's data is forgotten. A cache writer reads it before its request and writes the answer
+     * only if it is unchanged after: an answer that arrives after a sign-out (or an account switch) is not put back.
+     */
+    @kotlin.concurrent.Volatile var epoch: Long = 0L
+        private set
 
     /** follows the session until [scope] ends; the current state is checked at once */
     fun watch(scope: CoroutineScope) {
@@ -50,6 +57,7 @@ class SessionJanitor(
 
     /** an account's data: its caches and the site's data in the web views */
     fun accountData() {
+        epoch++
         for (c in accountCaches) runCatching { c() }
         web.clearAll(origin())
     }

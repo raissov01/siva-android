@@ -42,6 +42,8 @@ class TimetableRepository(
     private val now: () -> Long,
     /** a session token exists (cheap, no network): lets the device copy show while the account is being confirmed */
     private val signedIn: () -> Boolean = { true },
+    /** SessionJanitor.epoch: an answer that arrives after the session's data was forgotten is neither saved nor shown */
+    private val epoch: () -> Long = { 0L },
 ) {
     private val lock = Mutex()
     /** the account the in-memory state belongs to: another account signing in never sees it */
@@ -84,7 +86,9 @@ class TimetableRepository(
         if (stateUid != uid) { stateUid = uid; _state.value = MineState(loading = true) }
         if (_state.value.mine == null) readCache(uid)?.let { c -> _state.update { it.copy(mine = c.mine, savedAt = c.savedAt) } }
         try {
+            val gen = epoch()
             val m = api.mine()
+            if (epoch() != gen) { _state.value = MineState(); return@withLock }
             val at = now()
             writeCache(uid, m, at)
             _state.value = MineState(mine = m, savedAt = at, loaded = true)

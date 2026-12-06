@@ -102,7 +102,7 @@ class SessionJanitorTest {
         grades.updateEntry("phys", "Физика", 1L) { it }
         grades.setCustomSubjects(listOf(kz.siva.app.feature.grades.CustomSubject("own1", "Өз пәнім")))
         grades.saveTyped("7:2026:1", mapOf("Физика" to mapOf("rk1|1" to 90.0)))
-        grades.putPlCache("""{"status":"ok"}""")
+        grades.putPlCache(7, """{"status":"ok"}""")
         settings.putString(kz.siva.app.feature.timetable.TimetableRepository.KEY, "{}")
         live.save(kz.siva.app.feature.quiz.LiveIdentity("ABC", "nick", "key"))
         social.keepPage("all", kz.siva.app.feature.social.FeedPage())
@@ -112,9 +112,14 @@ class SessionJanitorTest {
         assertTrue(study.saveNote(kz.siva.app.feature.study.Note("n1", "s1", kz.siva.app.feature.study.Template.LECTURE, "x", emptyList(), "", "", t0, t0)))
         chat.save(listOf(kz.siva.app.feature.ai.ChatMsg("user", "сәлем")))
 
+        val genBefore = social.generation
+        val epochBefore = jj.epoch
         jj.accountData()
+        assertTrue(jj.epoch != epochBefore, "cache writers can tell an answer started before the clear")
+        // a feed page asked for before the clear and answered after it is not kept
+        social.keepPage("all", kz.siva.app.feature.social.FeedPage(), genBefore)
         // server copies: gone
-        assertNull(grades.plCache())
+        assertNull(grades.plCache(7))
         assertNull(settings.getStringOrNull(kz.siva.app.feature.timetable.TimetableRepository.KEY))
         assertNull(live.read("ABC"))
         assertTrue(socialCache.m.keys.none { it.startsWith(kz.siva.app.feature.social.SocialKeys.FEED) })

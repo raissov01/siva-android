@@ -23,6 +23,7 @@ val timetableFeatureModule = module {
             settings = get(),
             now = ::nowMs,
             signedIn = { account.signedIn.value },
+            epoch = { get<kz.siva.app.data.SessionJanitor>().epoch },
         )
     }
     viewModel { OfficialTimetableViewModel(get(), get()) }

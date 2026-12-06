@@ -1,6 +1,7 @@
 package kz.siva.app.ui
 
 import android.app.Application
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -23,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Settings → «Хабарламалар» on a fake API: loads the prefs, a switch is a PUT of that field alone, a refusal puts it back */
@@ -32,6 +34,18 @@ class NotifyScreenTest {
     @get:Rule val rule = createComposeRule()
     private val script = Script()
     private val prefs = """{"prefs":{"categories":{"deadlines":true,"digest":false},"quietHours":{"enabled":false,"start":"22:00","end":"08:00"},"dailyCap":3,"locked":[]}}"""
+
+    /** the view model works on the main looper; Robolectric's paused looper only runs it when told to */
+    private fun settle(cond: () -> Boolean) {
+        val end = System.currentTimeMillis() + 20_000
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            rule.waitForIdle()
+            if (cond()) return
+            Thread.sleep(25)
+        }
+        throw AssertionError("condition not met in 20 s")
+    }
 
     private fun vm(signedIn: Boolean): NotifyViewModel {
         val tokens = FakeTokens(if (signedIn) "tok" else null)
@@ -49,7 +63,7 @@ class NotifyScreenTest {
         script.answer(200, prefs)
         val v = vm(true)
         rule.setContent { SivaTheme { NotifyScreen(rememberNavController(), v) } }
-        rule.waitUntil(20_000) { v.prefs.value != null }
+        settle { v.prefs.value != null }
         rule.waitForIdle()
         rule.onNodeWithTag("notify-deadlines").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("notify-quiet").performScrollTo().assertIsDisplayed()
@@ -60,17 +74,17 @@ class NotifyScreenTest {
         script.answer(200, prefs)
         val v = vm(true)
         rule.setContent { SivaTheme { NotifyScreen(rememberNavController(), v) } }
-        rule.waitUntil(20_000) { v.prefs.value != null }
+        settle { v.prefs.value != null }
         rule.waitForIdle()
         script.answer(200, prefs.replace("\"digest\":false", "\"digest\":true"))
         rule.runOnUiThread { v.save(Notify.category("digest", true), Notify.withCategory(v.prefs.value!!, "digest", true)) }
-        rule.waitUntil(20_000) { script.requests.size == 2 && !v.saving.value }
+        settle { script.requests.size == 2 && !v.saving.value }
         assertEquals("""{"categories":{"digest":true}}""", script.requests[1].text())
         assertEquals(true, v.prefs.value?.categories?.get("digest"))
         // a refused change is shown and the old value comes back
         script.answer(400, """{"error":{"code":"x","message":"no"}}""")
         rule.runOnUiThread { v.save(Notify.category("events", true), Notify.withCategory(v.prefs.value!!, "events", true)) }
-        rule.waitUntil(20_000) { script.requests.size == 3 && !v.saving.value }
+        settle { script.requests.size == 3 && !v.saving.value }
         assertEquals("no", v.error.value)
         assertEquals(false, v.prefs.value?.categories?.get("events") ?: false)
         rule.waitForIdle()

@@ -22,6 +22,9 @@ import kz.siva.app.feature.campus.mentors.MentorsMeViewModel
 import kz.siva.app.feature.campus.surveys.SurveyFlowViewModel
 import kz.siva.app.feature.campus.surveys.SurveyListViewModel
 import kz.siva.app.feature.campus.surveys.SurveysApi
+import kz.siva.app.feature.campus.news.CampusApi
+import kz.siva.app.feature.campus.news.CampusFeedViewModel
+import kz.siva.app.feature.campus.news.CampusPostViewModel
 import kz.siva.app.net.MeResp
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
@@ -61,4 +64,8 @@ val campusFeatureModule = module {
     single { SurveysApi(get()) }
     viewModelOf(::SurveyListViewModel)
     viewModelOf(::SurveyFlowViewModel)
+
+    single { CampusApi(get()) }
+    viewModelOf(::CampusFeedViewModel)
+    viewModelOf(::CampusPostViewModel)
 }

@@ -137,7 +137,7 @@ private fun MentorsHomeScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onOp
                     }
                     item { ErrorText(err) }
                     item { SButton(tr("Сұраныс қалдыру", "Оставить заявку", "Leave a request"), { if (acct == Acct.Ready) vm.submit() else onSignIn() }, Modifier.fillMaxWidth(), enabled = need.isNotEmpty(), loading = busy) }
-                    if (acct != Acct.Ready) item { Text(tr("Сұраныс үшін Telegram арқылы кіру керек.", "Для заявки нужен вход через Telegram.", "Signing in is needed for a request."), style = MaterialTheme.typography.labelSmall, color = Siva.c.muted) }
+                    if (acct != Acct.Ready) item { Text(tr("Сұраныс жіберу үшін аккаунтқа кіру керек.", "Чтобы отправить заявку, войдите в аккаунт.", "Sign in to send a request."), style = MaterialTheme.typography.labelSmall, color = Siva.c.muted) }
                 }
                 if (after?.offerGroup == true || minor || s.stats?.freeMentors == 0 || s.groupMeetings.isNotEmpty()) {
                     item { SectionHead(tr("Жақын топтық кездесулер", "Ближайшие групповые встречи", "Upcoming group meetings")) }

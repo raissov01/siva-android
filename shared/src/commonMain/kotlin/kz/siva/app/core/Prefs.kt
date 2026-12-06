@@ -14,6 +14,8 @@ data class AppSettings(
     val spec: String = "",
     val course: Int = 0,
     val name: String = "",
+    /** StaticData.CITIES id; "" = not chosen */
+    val city: String = "",
     val apiOverride: String = "",
 )
 
@@ -31,14 +33,28 @@ class Prefs(private val p: Settings, private val env: AppEnv) {
         spec = p.getString("spec", ""),
         course = p.getInt("course", 0),
         name = p.getString("name", ""),
+        city = p.getString("city", ""),
         apiOverride = p.getString("api", ""),
     )
 
     fun update(f: (AppSettings) -> AppSettings) {
         val n = f(_s.value)
         p.putString("lang", n.lang.code); p.putString("theme", n.theme); p.putBoolean("onboarded", n.onboarded)
-        p.putString("spec", n.spec); p.putInt("course", n.course); p.putString("name", n.name); p.putString("api", n.apiOverride)
+        p.putString("spec", n.spec); p.putInt("course", n.course); p.putString("name", n.name); p.putString("city", n.city); p.putString("api", n.apiOverride)
         _s.value = n
+    }
+
+    private fun readReminded(): Set<String> = p.getString("remind", "").split('\n').filter { it.isNotBlank() }.toSet()
+    private val _reminded = MutableStateFlow(readReminded())
+
+    /** «Мерзімді еске сал»: the opportunities whose deadline the student asked to be reminded of (AppState.remind).
+        Only what the student switched on is here: nothing is ever added by itself. */
+    val reminded: StateFlow<Set<String>> = _reminded.asStateFlow()
+
+    fun setReminded(id: String, on: Boolean) {
+        val n = if (on) _reminded.value + id else _reminded.value - id
+        p.putString("remind", n.joinToString("\n"))
+        _reminded.value = n
     }
 
     val debug: Boolean get() = env.debug
@@ -46,5 +62,5 @@ class Prefs(private val p: Settings, private val env: AppEnv) {
     /** API origin: the debug override (Settings → Developer), else the build's default (debug → local, release → prod) */
     val baseUrl: String get() = (value.apiOverride.takeIf { env.debug && it.isNotBlank() } ?: env.defaultApi).trimEnd('/')
 
-    fun clearAll() { for (k in listOf("lang", "theme", "onboarded", "spec", "course", "name", "api")) p.remove(k); _s.value = read() }
+    fun clearAll() { for (k in listOf("lang", "theme", "onboarded", "spec", "course", "name", "city", "api", "remind")) p.remove(k); _s.value = read(); _reminded.value = readReminded() }
 }

@@ -3,6 +3,8 @@ package kz.siva.app.ui
 import androidx.navigation.NavController
 import kz.siva.app.logic.Nav
 import kz.siva.app.logic.NavSections
+import kz.siva.app.logic.SectionId
+import kz.siva.app.logic.Sections
 import kz.siva.app.logic.WebRoutes
 import kz.siva.app.feature.campus.CampusRoutes
 import kz.siva.app.feature.campus.market.MarketRoute
@@ -30,13 +32,6 @@ sealed interface OpenTarget {
  * the app has one for that view, else the site page (pathOf) in [kz.siva.app.ui.web.WebScreen]. Pure.
  */
 object Opener {
-    /** sub-tabs of the native «Бөлімдер» screen (logic/Sections.kt), per its section */
-    private val NATIVE_TABS = mapOf(
-        "jobs" to listOf("parttime", "youth", "fulltime"),
-        "intern" to listOf("company", "mobility", "wat", "exchange", "grants"),
-        "events" to listOf("all", "contests", "hackathons", "conf"),
-    )
-
     private fun query(q: String, key: String): String? =
         q.split('&').firstOrNull { it.substringBefore('=') == key }?.substringAfter('=', "")?.takeIf { it.isNotEmpty() }
 
@@ -48,19 +43,19 @@ object Opener {
         val (n, prm) = WebRoutes.parseView(base)
         val web = OpenTarget.Web(WebRoutes.pathOf(v))
         fun native(r: String) = OpenTarget.Native(r)
-        fun section(s: String, tab: String?) = native(Routes.sections(s, tab?.takeIf { it in NATIVE_TABS[s].orEmpty() } ?: ""))
+        /** a section of the native «Бөлімдер» screen; a tab the section does not have opens its first tab */
+        fun section(s: String, tab: String?): OpenTarget {
+            if (s == "events" && tab == "clubs") return native(Routes.CLUBS)
+            val sec = SectionId.of(s) ?: return web
+            return native(Routes.sections(s, tab?.takeIf { x -> Sections.of(sec).tabs.any { it.id == x } } ?: ""))
+        }
         return when {
             n in Nav.TAB_IDS && prm.isEmpty() && q.isEmpty() -> OpenTarget.Tab(n)
-            n == "opps" -> when (prm.ifEmpty { "jobs" }) {
-                "jobs" -> section("jobs", t)
-                "intern" -> section("intern", t)
-                // the app still files grants, mobility and exchanges as tabs of «Тағылымдама»
-                "grants" -> section("intern", t ?: "grants")
-                "events" -> if (t == "clubs") native(Routes.CLUBS) else section("events", t)
-                "courses" -> native(Routes.sections("courses"))
-                else -> web
-            }
-            n == "bonus" -> if (t == "free") web else native(Routes.sections("deals"))
+            n == "opps" -> prm.ifEmpty { "jobs" }.let { sec -> if (SectionId.of(sec) != null && sec != "deals") section(sec, t) else web }
+            n == "bonus" -> if (t == "free") web else native(Routes.sections("deals", if (t == "deals") "deals" else ""))
+            // the two category list pages (hub.tsx HubScreen): module lists of the catalog
+            n == "opportunities" && prm.isEmpty() -> native(Routes.hub("opportunities"))
+            n == "campus-life" && prm.isEmpty() -> native(Routes.hub("campus-life"))
             (n == "job" || n == "opp" || n == "event") && prm.isNotEmpty() -> native(Routes.detail("$n:$prm"))
             // the GPA calculator is a tab of the site's grades page ('gpa' is its old address)
             n == "grades" && prm.isEmpty() && t == "gpa" -> native(Routes.GPA)

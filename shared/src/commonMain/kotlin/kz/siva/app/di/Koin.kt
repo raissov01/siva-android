@@ -21,6 +21,7 @@ import kz.siva.app.platform.WebCookies
 import kz.siva.app.ui.RootViewModel
 import kz.siva.app.ui.CatalogViewModel
 import kz.siva.app.ui.screens.AccountViewModel
+import kz.siva.app.ui.screens.NotifyViewModel
 import kz.siva.app.ui.screens.CalendarViewModel
 import kz.siva.app.ui.screens.DetailViewModel
 import kz.siva.app.ui.screens.HomeViewModel
@@ -70,6 +71,7 @@ val appModule = module {
     viewModelOf(::OnboardingViewModel)
     viewModelOf(::HomeViewModel)
     viewModelOf(::SectionsViewModel)
+    viewModelOf(::NotifyViewModel)
     viewModelOf(::DetailViewModel)
     viewModelOf(::TimetableViewModel)
     viewModelOf(::CalendarViewModel)

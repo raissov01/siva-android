@@ -103,6 +103,7 @@ import kz.siva.app.ui.screens.DetailScreen
 import kz.siva.app.ui.screens.HomeScreen
 import kz.siva.app.ui.screens.InboxScreen
 import kz.siva.app.ui.screens.LicencesScreen
+import kz.siva.app.ui.screens.NotifyScreen
 import kz.siva.app.ui.screens.OnboardingScreen
 import kz.siva.app.ui.screens.ProfileScreen
 import kz.siva.app.ui.screens.SavedScreen
@@ -141,6 +142,7 @@ object Routes {
     const val ONBOARDING = "onboarding"
     const val HOME = "home"
     const val SECTIONS = "sections?s={s}&t={t}"
+    const val HUB = "hub/{id}"
     const val CALENDAR = "calendar"
     const val INBOX = "inbox"
     const val PROFILE = "profile"
@@ -153,6 +155,7 @@ object Routes {
     const val SIGNIN = "signin"
     const val CONSENT = "consent"
     const val SETTINGS = "settings"
+    const val NOTIFY = "notify"
     const val SAVED = "saved"
     const val LICENCES = "licences"
     const val SERVICES = "services"
@@ -202,6 +205,7 @@ object Routes {
     fun cafeOrder(id: Long) = "cafe/order/$id"
 
     fun sections(s: String = "", t: String = "") = "sections?s=" + urlEncode(s) + "&t=" + urlEncode(t)
+    fun hub(id: String) = "hub/$id"
     fun detail(ref: String) = "detail/" + urlEncode(ref)
 }
 
@@ -275,6 +279,7 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
                                 onNativePath = { path -> nav.leaveWebForQuiz(path, features) })
                         }
                         composable(Routes.SECTIONS, arguments = listOf(navArgument("s") { type = NavType.StringType; defaultValue = "" }, navArgument("t") { type = NavType.StringType; defaultValue = "" })) { e -> SectionsScreen(nav, e.argString("s").orEmpty(), e.argString("t").orEmpty()) }
+                        composable(Routes.HUB) { e -> kz.siva.app.ui.screens.HubScreen(nav, e.argString("id").orEmpty()) }
                         composable(Routes.CALENDAR) { CalendarScreen(nav) }
                         composable(Routes.INBOX) { InboxScreen(nav) }
                         composable(Routes.PROFILE) { ProfileScreen(nav) }
@@ -295,6 +300,7 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
                         composable(Routes.SIGNIN) { SignInScreen(nav) }
                         composable(Routes.CONSENT) { ConsentScreen(nav) }
                         composable(Routes.SETTINGS) { SettingsScreen(nav) }
+                        composable(Routes.NOTIFY) { NotifyScreen(nav) }
                         composable(Routes.SAVED) { SavedScreen(nav) }
                         composable(Routes.LICENCES) { LicencesScreen(nav) }
                         composable(Routes.SERVICES) { kz.siva.app.services.ServicesScreen(nav) }

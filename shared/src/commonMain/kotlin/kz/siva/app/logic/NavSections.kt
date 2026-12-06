@@ -3,9 +3,9 @@ package kz.siva.app.logic
 import kz.siva.app.net.Content
 
 /**
- * The counting half of the web's lib/sections.ts (today's version: six sections incl. «Гранттар мен стипендиялар»),
- * used by the catalog to hide a section module while it holds nothing. The native list screens keep their own
- * (older) [Sections]; this file only answers «is there anything in it». Pure.
+ * Port of the web's lib/sections.ts (today's version: six sections incl. «Гранттар мен стипендиялар»): which item
+ * goes to which section and sub-tab, the counts, the «hide empty» rule and the moved views. The catalog uses it to hide
+ * a section module while it holds nothing; the native list screen ([Sections], [Listing]) builds on it. Pure.
  */
 object NavSections {
     data class STab(val id: String)
@@ -109,7 +109,29 @@ object NavSections {
         return if (tab != null && tabs.isNotEmpty() && tab != tabs[0]) "$view?t=${WebRoutes.enc(tab)}" else view
     }
 
-    private val MOVED_TABS = listOf("grants", "mobility", "exchange")
+    /** the tabs that used to be sub-tabs of «Тағылымдама» and now live in «Гранттар мен стипендиялар» (lib/sections.ts MOVED_TABS) */
+    val MOVED_TABS = listOf("grants", "mobility", "exchange")
+
+    fun isSectionId(k: String?): Boolean = k != null && SECTIONS.containsKey(k)
+
+    /** the section a view id shows ('opps:intern' -> 'intern', 'bonus' -> 'deals'); a '?t=' suffix is ignored */
+    fun sectionOfView(name: String, prm: String): String? {
+        if (name == "bonus") return "deals"
+        if (name != "opps") return null
+        val p = prm.substringBefore('?')
+        return if (isSectionId(p) && p != "deals") p else "jobs"
+    }
+
+    /** the tab the URL asks for when it is shown, else the first one */
+    fun pickTab(tabs: List<String>, t: String?): String = tabs.firstOrNull { it == t } ?: tabs.firstOrNull() ?: ""
+
+    /** the sub-tabs offered: [visibleTabs] without the empty ones (at least one stays, so a direct link still lands somewhere) */
+    fun liveTabs(id: String, d: SectionData): List<String> {
+        val tabs = visibleTabs(id, d)
+        if (d.loading) return tabs
+        val live = tabs.filter { tabCount(id, it, d) != 0 }
+        return live.ifEmpty { tabs.take(1) }
+    }
 
     /** 'opps:intern?t=mobility' -> 'opps:grants?t=mobility' (those tabs moved to /grants) */
     fun resolveMovedView(v: String): String {

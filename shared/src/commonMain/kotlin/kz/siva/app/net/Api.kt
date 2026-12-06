@@ -63,6 +63,9 @@ class Api(private val tokens: TokenStore, private val env: ApiEnv, engine: HttpC
     suspend fun send(path: String, method: HttpMethod, body: OutgoingContent): String = call(method, path, null) { setBody(body) }
 
     private suspend fun call(method: HttpMethod, path: String, json: String?, extra: HttpRequestBuilder.() -> Unit = {}): String {
+        // the base URL + an API path: anything else ('@evil.tld/x', '//evil.tld') could turn the URL into another host
+        // that would get the session cookie
+        if (!isApiPath(path)) throw ApiException(0, "bad_path", fallback(0))
         val res: HttpResponse = try {
             http.request {
                 this.method = method
@@ -104,5 +107,9 @@ class Api(private val tokens: TokenStore, private val env: ApiEnv, engine: HttpC
     private fun fallback(status: Int) = if (env.serverLang == "ru") "Ошибка сервера ($status). Повторите позже." else "Сервер қатесі ($status). Кейінірек қайталаңыз."
     private fun offline() = if (env.serverLang == "ru") "Нет связи с сервером. Проверьте интернет." else "Серверге қосылу мүмкін болмады. Интернетті тексеріңіз."
 
-    companion object { const val COOKIE = "sh_session" }
+    companion object {
+        const val COOKIE = "sh_session"
+        /** an absolute path of the API's own origin: one leading '/', no second '/' or '\\' right after it */
+        fun isApiPath(path: String): Boolean = path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\")
+    }
 }

@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.withLock
 import kz.siva.app.net.Api
 import kz.siva.app.net.ApiEnv
 import kz.siva.app.net.TokenStore
+import kz.siva.app.ui.web.WebLinks
 import kz.siva.app.ui.theme.Siva
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.decodeToImageBitmap
@@ -36,6 +37,9 @@ import org.koin.compose.koinInject
 class SocialImageLoader(private val env: ApiEnv, private val tokens: TokenStore, engine: HttpClientEngine) {
     private val http = HttpClient(engine) {
         expectSuccess = false
+        // the request carries the session cookie and Ktor keeps a Cookie header across a redirect to another host:
+        // the images are served directly (GET /api/social/images/{name}), so a redirect is never followed
+        followRedirects = false
         install(HttpTimeout) { connectTimeoutMillis = 10_000; requestTimeoutMillis = 30_000; socketTimeoutMillis = 20_000 }
     }
     private val cache = LinkedHashMap<String, ImageBitmap>()
@@ -46,9 +50,8 @@ class SocialImageLoader(private val env: ApiEnv, private val tokens: TokenStore,
     @OptIn(ExperimentalResourceApi::class)
     suspend fun load(path: String): ImageBitmap? {
         cache[path]?.let { return it }
-        val url = if (path.startsWith("/")) env.baseUrl + path else path
-        // only our own origin, as ownMedia() decided; anything else is not fetched
-        if (!url.startsWith(env.baseUrl + "/")) return null
+        // only our own image files ([IMAGE_PREFIX] on the API origin); anything else is not fetched (it would get the cookie)
+        val url = WebLinks.ownMediaUrl(path, env.baseUrl, IMAGE_PREFIX) ?: return null
         return try {
             val res = http.get(url) {
                 header("User-Agent", "SIVA-App")
@@ -65,7 +68,11 @@ class SocialImageLoader(private val env: ApiEnv, private val tokens: TokenStore,
         } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
     }
 
-    companion object { const val MAX = 48 }
+    companion object {
+        const val MAX = 48
+        /** the only images the feed shows (backend internal/social: GET /api/social/images/{name}) */
+        const val IMAGE_PREFIX = "/api/social/images/"
+    }
 }
 
 /** an image of ours by its path; a flat placeholder while it loads or when it cannot be shown */

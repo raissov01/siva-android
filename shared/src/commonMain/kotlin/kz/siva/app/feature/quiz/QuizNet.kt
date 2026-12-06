@@ -16,6 +16,7 @@ import kotlinx.coroutines.withTimeout
 import kz.siva.app.net.Api
 import kz.siva.app.net.ApiEnv
 import kz.siva.app.net.TokenStore
+import kz.siva.app.ui.web.WebLinks
 
 /**
  * What the shared [Api] cannot do, because it returns text only and has no WebSocket plugin: question images
@@ -30,10 +31,14 @@ class QuizNet(engine: HttpClientEngine, private val tokens: TokenStore, private 
         install(WebSockets)
     }
 
-    /** GET a relative media url (/api/quiz/media/<hex>.jpg) → its bytes; null on any failure */
+    /**
+     * GET a media url of the API (/api/quiz/media/<hex>.jpg, relative or on the API's own origin) → its bytes; null on
+     * any failure. The request carries the session cookie, so any other URL (another host, another path) is not fetched.
+     */
     override suspend fun bytes(path: String): ByteArray? = runCatching {
+        val url = WebLinks.ownMediaUrl(path, env.baseUrl, MEDIA_PREFIX) ?: return null
         withTimeout(30_000) {
-            val res = http.get(if (path.startsWith("http")) path else env.baseUrl + path) {
+            val res = http.get(url) {
                 header("User-Agent", "SIVA-App")
                 tokens.get()?.let { header("Cookie", "${Api.COOKIE}=$it") }
             }
@@ -42,6 +47,8 @@ class QuizNet(engine: HttpClientEngine, private val tokens: TokenStore, private 
     }.getOrNull()
 
     override val origin: String get() = env.baseUrl
+
+    companion object { const val MEDIA_PREFIX = "/api/quiz/media/" }
 
     override suspend fun run(url: String, sendQueue: ReceiveChannel<String>, onOpen: () -> Unit, onText: suspend (String) -> Unit): Int? {
         var code: Int? = null

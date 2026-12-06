@@ -289,6 +289,27 @@ object WebLinks {
     fun isSignInEntry(url: String, base: String): Boolean =
         isGoogleStart(url, base) && url.substringBefore('#').substringAfter('?', "").split('&').none { it == "link=1" }
 
+    /**
+     * The absolute URL of a media file of the API itself, for a client that sends the session cookie: [path] is
+     * relative ('/api/quiz/media/ab.jpg') or absolute on exactly [base]'s scheme, host and port, and its path lies
+     * under [prefix] with no '..' segment, backslash or percent-escape (nothing the server could resolve elsewhere).
+     * null for anything else: such a URL is not fetched at all, so the cookie never goes to another host.
+     */
+    fun ownMediaUrl(path: String, base: String, prefix: String): String? {
+        val site = originOf(base) ?: return null
+        val p = path.trim()
+        val abs = when {
+            p.startsWith("//") || p.startsWith("/\\") -> return null
+            p.startsWith("/") -> base.trimEnd('/') + p
+            else -> p
+        }
+        if (originOf(abs) != site) return null
+        val pathname = pathOf(abs)?.substringBefore('?') ?: return null
+        if (!pathname.startsWith(prefix) || pathname.length == prefix.length) return null
+        if ('\\' in pathname || '%' in pathname || pathname.split('/').any { it == ".." || it == "." }) return null
+        return abs
+    }
+
     /** the Telegram Login Widget's script (lib/account.ts LoginWidget) */
     const val TELEGRAM_WIDGET = "https://telegram.org/js/telegram-widget.js"
 

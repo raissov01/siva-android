@@ -41,8 +41,9 @@ class WebPrefsJsTest {
     fun profileFieldsTheAppHasGoInAsJson() {
         val js = WebLinks.prefsJs("kk", dark = false, WebLinks.WebProfile(name = "Айгерім", spec = "it", course = 2, city = "astana"))
         assertTrue("""p={"name":"Айгерім","spec":"it","course":2,"city":"astana"}""" in js)
-        // copied over field by field into the site's own profile object, which keeps its other fields
-        assertTrue("for(var f in p){if(q[f]!==p[f]){q[f]=p[f];ch=true;}}" in js)
+        // copied field by field into the site's own profile object, which keeps its other fields, and only where the
+        // site holds nothing: a course changed on a site page is not reverted by the next load
+        assertTrue("for(var f in p){var v=q[f];if(v===undefined||v===null||v===''||v===0){q[f]=p[f];ch=true;}}" in js)
         assertTrue("s.profile=q" in js)
     }
 

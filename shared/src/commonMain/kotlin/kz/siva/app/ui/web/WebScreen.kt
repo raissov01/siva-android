@@ -454,9 +454,15 @@ object WebLinks {
      * The app's language, theme and profile as the site's own device state (localStorage 'studenthub.v1', merged by
      * the site over its defaults): without it the page takes the phone's language (a Russian-locale phone shows a
      * Kazakh app's pages in Russian), its light theme, and asks again for what the app's onboarding already asked
-     * («Менің жолым» wants the course). Meant for document start, before the site reads the state. Only these fields
-     * are touched: a profile field the app has no value for is not written (the site's own value stays), and
-     * `onboarded` is only ever set to true. The profile goes in as JSON ([jsValue]), never pasted into the script as
+     * («Менің жолым» wants the course). Meant for document start, before the site reads the state, so it runs on every
+     * page load. Only these fields are touched, and `onboarded` is only ever set to true.
+     *
+     * The profile rule: the site's value wins, the app's only fills a blank. Both sides keep the profile on the device
+     * only (the site's 'studenthub.v1', the app's Prefs; neither is the server's copy, which the site itself only ever
+     * uses to fill empty device fields: lib/platonus-view.ts profileFill), and a course or city the student changes on a
+     * site page lives only in the site's state: written over on every load, it would revert at once. So a profile
+     * field is written only where the site holds nothing (absent, null, '' or a course of 0, the site's defaults), and
+     * a field the app has no value for is never written. The profile goes in as JSON ([jsValue]), never pasted into the script as
      * text; a legacy 'studygo.v1' state is carried over the way the site itself reads it.
      */
     fun prefsJs(lang: String, dark: Boolean, profile: WebProfile = WebProfile(), onboarded: Boolean = false): String {
@@ -468,7 +474,7 @@ object WebLinks {
             "if(s.lang!=='$l'){s.lang='$l';ch=true;}if(s.theme!=='$t'){s.theme='$t';ch=true;}" +
             (if (onboarded) "if(s.onboarded!==true){s.onboarded=true;ch=true;}" else "") +
             "if(!q||typeof q!=='object'||Array.isArray(q))q={};" +
-            "for(var f in p){if(q[f]!==p[f]){q[f]=p[f];ch=true;}}" +
+            "for(var f in p){var v=q[f];if(v===undefined||v===null||v===''||v===0){q[f]=p[f];ch=true;}}" +
             "if(ch){s.profile=q;ls.setItem(k,JSON.stringify(s));}}catch(e){}})();"
     }
 

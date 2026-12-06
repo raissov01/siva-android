@@ -1,0 +1,38 @@
+package kz.siva.app.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import kz.siva.app.core.tr
+import kz.siva.app.ui.components.Empty
+import kz.siva.app.ui.components.TopBar
+import kz.siva.app.ui.icons.SivaIcons
+
+/** what a screen behind a FEATURE_* switch shows: the screen, or «switched off» once the config says so */
+enum class Gate { OPEN, OFF }
+
+/**
+ * Pure. Like the site's <Feature>: on -> the screen; a config that came from the server (or its cached copy) with the
+ * switch off or missing -> «not available». No config yet (no features at all, e.g. the first start offline) -> the
+ * screen, which handles a failing server itself.
+ */
+fun gateOf(features: Map<String, Boolean>, flag: String): Gate =
+    if (features.isEmpty() || features[flag] == true) Gate.OPEN else Gate.OFF
+
+/** a native screen behind [flag]: shown when [gateOf] opens it, else a plain «not available» page with a way back */
+@Composable
+fun FeatureGate(features: Map<String, Boolean>, flag: String, title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+    when (gateOf(features, flag)) {
+        Gate.OPEN -> content()
+        Gate.OFF -> Column(Modifier.fillMaxSize().testTag("feature-off")) {
+            TopBar(title, onBack = onBack)
+            Column(Modifier.padding(16.dp)) {
+                Empty(SivaIcons.Info, tr("Бұл бөлім қазір қолжетімсіз.", "Этот раздел сейчас недоступен.", "This section is not available right now."))
+            }
+        }
+    }
+}

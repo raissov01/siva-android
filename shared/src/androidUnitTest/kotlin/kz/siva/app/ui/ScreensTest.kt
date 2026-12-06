@@ -2,6 +2,9 @@ package kz.siva.app.ui
 
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -78,6 +81,20 @@ class ScreensTest {
         rule.setContent { SivaTheme { CompositionLocalProvider(LocalLang provides Lang.EN) { InboxScreen(rememberNavController(), vm) } } }
         rule.onNodeWithTag("inbox-signin").assertIsDisplayed()
         rule.onNodeWithText("Sign in").assertIsDisplayed()
+    }
+
+    /** like the site's /timetable: the official and group timetables are entries above the week, only when switched on */
+    @Test fun timetableShowsOfficialAndGroupEntriesOnlyWhenOn() {
+        val db = Room.inMemoryDatabaseBuilder<SivaDb>(ctx).allowMainThreadQueries().build()
+        val local = LocalRepository(db)
+        var on by mutableStateOf(false)
+        rule.setContent { SivaTheme { TimetableScreen(rememberNavController(), TimetableViewModel(local), officialOn = on, groupOn = on) } }
+        rule.onNodeWithTag("tt-official").assertDoesNotExist()
+        rule.onNodeWithTag("tt-group").assertDoesNotExist()
+        on = true
+        rule.onNodeWithTag("tt-official").assertIsDisplayed()
+        rule.onNodeWithTag("tt-group").assertIsDisplayed()
+        db.close()
     }
 
     @Test fun timetableAddsAClass() {

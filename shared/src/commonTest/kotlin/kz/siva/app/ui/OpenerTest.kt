@@ -40,6 +40,36 @@ class OpenerTest {
         assertEquals(native("search?q="), Opener.target("search"))
     }
 
+    /** the views whose native screens come from the feature packages (grades, timetable, AI) */
+    @Test fun featureViewsOpenNatively() {
+        assertEquals(native(Routes.GRADES), Opener.target("grades"))
+        assertEquals(native(Routes.GPA), Opener.target("gpa"))
+        assertEquals(native(Routes.GPA), Opener.target("grades?t=gpa"))
+        assertEquals(native(Routes.GROUP), Opener.target("group"))
+        assertEquals(native(Routes.GPA), Opener.targetOf(Nav.moduleById("gpa")!!))
+        assertEquals(native(Routes.GROUP), Opener.targetOf(Nav.moduleById("group")!!))
+        assertEquals(native(Routes.GRADES), Opener.targetOf(Nav.moduleById("grades")!!))
+        assertEquals(native(Routes.TIMETABLE), Opener.targetOf(Nav.moduleById("timetable")!!))
+        // the AI module is the centre tab, which now hosts the native AiScreen
+        assertEquals(OpenTarget.Tab("ai"), Opener.targetOf(Nav.moduleById("ai")!!))
+        // a group page by id and the Platonus tab stay on the site
+        assertEquals(OpenTarget.Web(WebRoutes.pathOf("group:5")), Opener.target("group:5"))
+        assertEquals(OpenTarget.Web("/grades?t=platonus"), Opener.target("grades?t=platonus"))
+    }
+
+    @Test fun gradesLinksBecomeAppRoutes() {
+        assertEquals(Routes.GPA, gradesLink(kz.siva.app.feature.grades.ROUTE_GPA_SIM))
+        assertEquals(Routes.SESSION_CALC, gradesLink(kz.siva.app.feature.grades.ROUTE_SESSION_CALC))
+        assertEquals(null, gradesLink("elsewhere"))
+    }
+
+    @Test fun switchedOffFeatureScreensAreGated() {
+        assertEquals(Gate.OPEN, gateOf(emptyMap(), "groups"), "no config yet: the screen handles the server itself")
+        assertEquals(Gate.OPEN, gateOf(mapOf("groups" to true), "groups"))
+        assertEquals(Gate.OFF, gateOf(mapOf("groups" to false), "groups"))
+        assertEquals(Gate.OFF, gateOf(mapOf("cafe" to true), "katu_timetable"), "a config without the switch: off, like the site")
+    }
+
     @Test fun sectionsMapToTheNativeSectionsScreen() {
         assertEquals(native(Routes.sections("jobs")), Opener.target("opps:jobs"))
         assertEquals(native(Routes.sections("intern")), Opener.target("opps:intern"))

@@ -50,8 +50,12 @@ object Opener {
             }
             n == "bonus" -> if (t == "free") web else native(Routes.sections("deals"))
             (n == "job" || n == "opp" || n == "event") && prm.isNotEmpty() -> native(Routes.detail("$n:$prm"))
+            // the GPA calculator is a tab of the site's grades page ('gpa' is its old address)
+            n == "grades" && prm.isEmpty() && t == "gpa" -> native(Routes.GPA)
             q.isNotEmpty() -> web
             n == "timetable" -> native(Routes.TIMETABLE)
+            n == "gpa" && prm.isEmpty() -> native(Routes.GPA)
+            n == "group" && prm.isEmpty() -> native(Routes.GROUP)
             n == "calendar" -> native(Routes.CALENDAR)
             n == "applications" && prm.isEmpty() -> native(Routes.APPS)
             n == "grades" && prm.isEmpty() -> native(Routes.GRADES)

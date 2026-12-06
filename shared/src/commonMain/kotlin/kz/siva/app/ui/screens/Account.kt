@@ -35,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +53,8 @@ import kz.siva.app.core.lt
 import kz.siva.app.core.tr
 import kz.siva.app.data.AccountRepository
 import kz.siva.app.data.LocalRepository
+import kz.siva.app.feature.grades.GradesStore
+import kz.siva.app.feature.timetable.TimetableRepository
 import kz.siva.app.logic.StaticData
 import kz.siva.app.net.ApiException
 import kz.siva.app.ui.Routes
@@ -74,6 +75,8 @@ class AccountViewModel(
     val account: AccountRepository,
     val settings: Prefs,
     private val local: LocalRepository,
+    private val officialTt: TimetableRepository,
+    private val grades: GradesStore,
 ) : ViewModel() {
     val me = account.me
     val signedIn = account.signedIn
@@ -82,8 +85,10 @@ class AccountViewModel(
     val error = MutableStateFlow<String?>(null)
 
     fun consent(adult: Boolean?, done: () -> Unit) = act { account.consent(adult); done() }
-    fun logout() = act { account.logout() }
-    fun delete(done: () -> Unit) = act { account.deleteAccount(); local.wipe(); settings.clearAll(); done() }
+    /** signed out: the group / official timetable and the grades go too (the AI chat history stays, as on the site) */
+    fun logout(all: Boolean = false) = act { try { account.logout(all) } finally { clearFeatureData() } }
+    fun delete(done: () -> Unit) = act { account.deleteAccount(); clearFeatureData(); local.wipe(); settings.clearAll(); done() }
+    private fun clearFeatureData() { officialTt.clear(); grades.clearAll() }
     fun refresh() = viewModelScope.launch { if (account.signedIn.value) runCatching { account.refreshMe() } }
 
     /** spec + course live on the device (like the web profile); faculty/course also go to the account when signed in */
@@ -249,7 +254,6 @@ fun SettingsScreen(nav: NavController, vm: AccountViewModel = koinViewModel()) {
     var confirmDelete by remember { mutableStateOf(false) }
     var deleteText by remember { mutableStateOf("") }
     var api by remember { mutableStateOf(s.apiOverride) }
-    val scope = rememberCoroutineScope()
     val platform = LocalPlatform.current
     val env = LocalAppEnv.current
     Column(Modifier.fillMaxSize()) {
@@ -274,7 +278,7 @@ fun SettingsScreen(nav: NavController, vm: AccountViewModel = koinViewModel()) {
                 Text(me?.user?.email ?: "", style = MaterialTheme.typography.bodyMedium, color = c.muted)
                 RowItem(tr("Шығу", "Выйти", "Sign out"), icon = SivaIcons.Logout, tone = 4, onClick = { vm.logout() }, modifier = Modifier.testTag("logout"))
                 RowItem(tr("Барлық құрылғыдан шығу", "Выйти на всех устройствах", "Sign out everywhere"), icon = SivaIcons.Logout, tone = 3,
-                    onClick = { scope.launch { vm.account.logout(all = true) } })
+                    onClick = { vm.logout(all = true) })
                 RowItem(tr("Аккаунтты өшіру", "Удалить аккаунт", "Delete account"), sub = tr("Деректер бірден, толық өшеді", "Данные удаляются сразу и полностью", "Deleted at once and completely"),
                     icon = SivaIcons.Trash, tone = 1, onClick = { confirmDelete = true })
             }

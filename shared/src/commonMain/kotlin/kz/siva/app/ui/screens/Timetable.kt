@@ -48,6 +48,7 @@ import kz.siva.app.data.ClassEntry
 import kz.siva.app.data.LocalRepository
 import kz.siva.app.logic.AlmatyDate
 import kz.siva.app.logic.Timetable
+import kz.siva.app.ui.Routes
 import kz.siva.app.ui.components.BtnKind
 import kz.siva.app.ui.components.Chip
 import kz.siva.app.ui.components.Empty
@@ -82,9 +83,14 @@ fun hmInput(raw: String): String {
     return if (d.length <= 2) d else d.substring(0, 2) + ":" + d.substring(2)
 }
 
+/**
+ * The personal (device-only) week. As on the site's /timetable page (OfficialCard + GroupCard above the week), the
+ * university's official timetable ([officialOn] = flag `katu_timetable`) and the group timetable ([groupOn] = flag
+ * `groups` and signed in) are reached from the top of this screen.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun TimetableScreen(nav: NavController, vm: TimetableViewModel = koinViewModel()) {
+fun TimetableScreen(nav: NavController, vm: TimetableViewModel = koinViewModel(), officialOn: Boolean = false, groupOn: Boolean = false) {
     val list by vm.list.collectAsStateWithLifecycle()
     val lang = LocalLang.current
     val c = Siva.c
@@ -95,6 +101,14 @@ fun TimetableScreen(nav: NavController, vm: TimetableViewModel = koinViewModel()
     Column(Modifier.fillMaxSize()) {
         TopBar(tr("Сабақ кестесі", "Расписание", "Timetable"), onBack = { nav.popBackStack() }) {
             IconButton(onClick = { adding = true }, modifier = Modifier.testTag("tt-add")) { SIcon(SivaIcons.Plus, contentDescription = tr("Сабақ қосу", "Добавить пару", "Add class")) }
+        }
+        if (officialOn || groupOn) Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (officialOn) RowItem(tr("Ресми сабақ кестесі", "Официальное расписание", "Official timetable"), Modifier.testTag("tt-official"),
+                sub = tr("Университеттің кестесі, топ бойынша", "Расписание университета по группе", "The university's timetable, by group"),
+                icon = SivaIcons.Timetable, tone = 2, onClick = { nav.navigate(Routes.OFFICIAL_TT) })
+            if (groupOn) RowItem(tr("Топ кестесі", "Расписание группы", "Group timetable"), Modifier.testTag("tt-group"),
+                sub = tr("Староста кестені бір рет енгізеді — бүкіл топ көреді", "Староста вносит расписание один раз — его видит вся группа", "The group head enters it once — the whole group sees it"),
+                icon = SivaIcons.Users, tone = 0, onClick = { nav.navigate(Routes.GROUP) })
         }
         LazyRow(contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items((0..6).toList()) { i ->

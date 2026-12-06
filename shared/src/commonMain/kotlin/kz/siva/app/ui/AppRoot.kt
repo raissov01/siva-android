@@ -66,6 +66,14 @@ import kz.siva.app.core.lt
 import kz.siva.app.logic.Nav
 import kz.siva.app.ui.components.iconOf
 import kz.siva.app.ui.web.WebScreen
+import kz.siva.app.feature.ai.AiScreen
+import kz.siva.app.feature.grades.GpaSimScreen
+import kz.siva.app.feature.grades.GradesScreen
+import kz.siva.app.feature.grades.ROUTE_GPA_SIM
+import kz.siva.app.feature.grades.ROUTE_SESSION_CALC
+import kz.siva.app.feature.grades.SessionCalcScreen
+import kz.siva.app.feature.timetable.MyGroupScreen
+import kz.siva.app.feature.timetable.OfficialTimetableScreen
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
@@ -100,6 +108,9 @@ class RootViewModel(
     val unread = account.me.map { it?.inboxUnread ?: 0 }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     val needsConsent = account.me.map { it?.needsConsent == true }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     /** the avatar's letter: the account name, else the onboarding name */
+    /** the server's FEATURE_* switches (empty until /api/config or its cached copy is read) */
+    val features = content.config.map { it.features }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    val signedIn = account.signedIn
     val initial = combine(account.me, settings.state) { me, s -> (me?.user?.name?.takeIf { it.isNotBlank() } ?: s.name).trim().take(1).uppercase() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
@@ -122,6 +133,10 @@ object Routes {
     const val PROFILE = "profile"
     const val DETAIL = "detail/{ref}"
     const val TIMETABLE = "timetable"
+    /** the university's official timetable (flag katu_timetable); the site shows it as a card on /timetable */
+    const val OFFICIAL_TT = "timetable/official"
+    /** «Менің тобым» (flag groups) */
+    const val GROUP = "group"
     const val SIGNIN = "signin"
     const val CONSENT = "consent"
     const val SETTINGS = "settings"
@@ -129,6 +144,9 @@ object Routes {
     const val LICENCES = "licences"
     const val SERVICES = "services"
     const val GRADES = "grades"
+    const val GPA = "gpa"
+    /** the session calculator: no view of its own on the site, reached from the grades screen only */
+    const val SESSION_CALC = "grades/session"
     const val CLUBS = "clubs"
     const val MAP = "map"
     const val LOSTFOUND = "lostfound"
@@ -164,6 +182,13 @@ object Routes {
  * args itself, so the screens read argString as is. Decoding again would turn a literal %2B into a space.
  */
 internal fun searchArg(e: NavBackStackEntry): String = e.argString("q").orEmpty()
+/** the grades feature's own links ([ROUTE_GPA_SIM] / [ROUTE_SESSION_CALC]) as app routes */
+internal fun gradesLink(r: String): String? = when (r) {
+    ROUTE_GPA_SIM -> Routes.GPA
+    ROUTE_SESSION_CALC -> Routes.SESSION_CALC
+    else -> null
+}
+
 internal fun webArgs(e: NavBackStackEntry): Pair<String, String> = (e.argString("p") ?: "/").ifEmpty { "/" } to e.argString("t").orEmpty()
 
 /** the four tabs (lib/nav.ts TABS) and their root routes; «ЖИ» is the emphasised one */
@@ -181,6 +206,11 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
             val route = entry?.destination?.route
             val unread by vm.unread.collectAsStateWithLifecycle()
             val initial by vm.initial.collectAsStateWithLifecycle()
+            val features by vm.features.collectAsStateWithLifecycle()
+            val signedIn by vm.signedIn.collectAsStateWithLifecycle()
+            val back: () -> Unit = { nav.popBackStack() }
+            val signIn: () -> Unit = { nav.navigate(Routes.SIGNIN) { launchSingleTop = true } }
+            val openWeb: (String) -> Unit = { p -> nav.navigate(Routes.web(p)) }
             val tabId = TAB_ROUTES.entries.firstOrNull { it.value == route }?.key
             Column(Modifier.fillMaxSize().testTagsAsResourceIdCompat().background(Siva.c.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 Box(Modifier.weight(1f).statusBarsPadding()) {
@@ -193,7 +223,7 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
                         composable(Routes.ONBOARDING) { OnboardingScreen(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } }) }
                         composable(Routes.HOME) { Column { header("home"); HomeScreen(nav) } }
                         composable(Routes.LEARN) { Column { header("learn"); LearnScreen(nav) } }
-                        composable(Routes.AI) { WebScreen("/ai", header = { header("ai") }, onSignIn = { nav.navigate(Routes.SIGNIN) { launchSingleTop = true } }) }
+                        composable(Routes.AI) { AiScreen(isTabRoot = true, onBack = back, onOpenWeb = openWeb, onSignIn = signIn) }
                         composable(Routes.ALL) { Column { header("all"); AllScreen(nav) } }
                         composable(Routes.SEARCH, arguments = listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { e -> SearchScreen(nav, searchArg(e)) }
                         composable(Routes.WEB, arguments = listOf(navArgument("p") { type = NavType.StringType; defaultValue = "/" }, navArgument("t") { type = NavType.StringType; defaultValue = "" })) { e ->
@@ -205,7 +235,19 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
                         composable(Routes.INBOX) { InboxScreen(nav) }
                         composable(Routes.PROFILE) { ProfileScreen(nav) }
                         composable(Routes.DETAIL) { e -> DetailScreen(nav, e.argString("ref").orEmpty()) }
-                        composable(Routes.TIMETABLE) { TimetableScreen(nav) }
+                        composable(Routes.TIMETABLE) {
+                            TimetableScreen(nav, officialOn = features["katu_timetable"] == true, groupOn = features["groups"] == true && signedIn)
+                        }
+                        composable(Routes.OFFICIAL_TT) {
+                            FeatureGate(features, "katu_timetable", tr("Ресми сабақ кестесі", "Официальное расписание", "Official timetable"), back) {
+                                OfficialTimetableScreen(onBack = back, onOpenWeb = openWeb, onSignIn = signIn)
+                            }
+                        }
+                        composable(Routes.GROUP) {
+                            FeatureGate(features, "groups", tr("Менің тобым", "Моя группа", "My group"), back) {
+                                MyGroupScreen(onBack = back, onOpenWeb = openWeb, onSignIn = signIn)
+                            }
+                        }
                         composable(Routes.SIGNIN) { SignInScreen(nav) }
                         composable(Routes.CONSENT) { ConsentScreen(nav) }
                         composable(Routes.SETTINGS) { SettingsScreen(nav) }
@@ -219,7 +261,9 @@ fun AppRoot(vm: RootViewModel = koinViewModel()) {
                         composable(Routes.MAP) { kz.siva.app.services.MapScreen(nav) }
                         composable(Routes.CLUBS) { kz.siva.app.services.ClubsScreen(nav) }
                         composable(Routes.CLUB) { e -> kz.siva.app.services.ClubScreen(nav, e.argString("id")?.toLongOrNull() ?: 0) }
-                        composable(Routes.GRADES) { kz.siva.app.services.GradesScreen(nav) }
+                        composable(Routes.GRADES) { GradesScreen(onBack = back, onOpen = { r -> gradesLink(r)?.let { nav.navigate(it) } }) }
+                        composable(Routes.GPA) { GpaSimScreen(onBack = back) }
+                        composable(Routes.SESSION_CALC) { SessionCalcScreen(onBack = back) }
                         composable(Routes.APPS) { kz.siva.app.services.ApplicationsScreen(nav) }
                         composable(Routes.CAFE) { kz.siva.app.services.CafeListScreen(nav) }
                         composable(Routes.CAFE_MENU) { e -> kz.siva.app.services.CafeMenuScreen(nav, e.argString("id")?.toLongOrNull() ?: 0) }

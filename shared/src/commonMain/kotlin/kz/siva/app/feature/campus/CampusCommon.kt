@@ -1,5 +1,6 @@
 package kz.siva.app.feature.campus
 
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -255,8 +256,10 @@ internal fun ChipRow(content: @Composable () -> Unit) {
 
 @Composable
 internal fun LabeledCheck(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        androidx.compose.material3.Checkbox(checked, onChange)
+    // the whole row toggles (the label too), like a native checkbox list item
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = onChange),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        androidx.compose.material3.Checkbox(checked, null, Modifier.padding(12.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium, color = Siva.c.text, modifier = Modifier.weight(1f))
     }
 }

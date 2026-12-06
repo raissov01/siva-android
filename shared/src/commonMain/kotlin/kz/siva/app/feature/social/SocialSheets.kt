@@ -329,7 +329,7 @@ fun ComposerSheet(ui: ComposerUi, topics: List<SocialTopic>, onDismiss: () -> Un
         FeedRules()
         ui.me?.let { me ->
             Text(lang.t("Бүгін қалды: ${me.limits.postsLeft} / ${me.limits.postsPerDay} пост", "Сегодня осталось: ${me.limits.postsLeft} из ${me.limits.postsPerDay} постов", "Left today: ${me.limits.postsLeft} of ${me.limits.postsPerDay} posts") +
-                if (me.postsHeld) " " + lang.t("Алғашқы жазбалар модератор тексергеннен кейін шығады.", "Первые записи выходят после проверки модератором.", "First posts appear after a moderator checks them.") else "",
+                if (me.postsHeld) ". " + lang.t("Алғашқы жазбалар модератор тексергеннен кейін шығады.", "Первые записи выходят после проверки модератором.", "First posts appear after a moderator checks them.") else "",
                 color = c.text, style = MaterialTheme.typography.bodySmall)
         }
         if (d != PostDraft() || ui.pics.isNotEmpty()) LinkButton(lang.t("Черновикті өшіру", "Удалить черновик", "Discard the draft"), onDiscard)

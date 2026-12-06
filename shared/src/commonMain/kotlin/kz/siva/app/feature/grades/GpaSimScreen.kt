@@ -1,5 +1,6 @@
 package kz.siva.app.feature.grades
 
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -253,8 +254,9 @@ private fun StandingCard(vm: GpaSimViewModel, manual: GpaSim, sim: GpaSim, stand
         Gap(8)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SButton(tx("Пән қосу", "Добавить предмет"), { vm.patchSim { it.copy(past = it.past + PastSubject("", 5.0, "B")) } }, kind = BtnKind.Secondary, icon = SivaIcons.Plus)
-            if (sim.past.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(sim.usePast, { c -> vm.patchSim { it.copy(usePast = c) } })
+            if (sim.past.isNotEmpty()) Row(Modifier.toggleable(sim.usePast, role = androidx.compose.ui.semantics.Role.Checkbox) { c -> vm.patchSim { it.copy(usePast = c) } },
+                verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(sim.usePast, null, Modifier.padding(12.dp))
                 Body(tx("GPA-ды осы тізімнен есептеу", "Считать GPA из этого списка"))
             }
         }

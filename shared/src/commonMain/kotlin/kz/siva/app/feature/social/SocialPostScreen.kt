@@ -146,7 +146,8 @@ fun SocialPostScreen(id: String, onBack: () -> Unit, onOpenWeb: (path: String) -
                             }
                         }
                         item("foot") {
-                            Text(tr("Пікір жазу үшін кіру керек. Қорлау мен спамға шағымданыңыз.", "Чтобы комментировать, нужно войти. На оскорбления и спам жалуйтесь.",
+                            Text(if (ui.signedIn) tr("Қорлау мен спамға шағымданыңыз.", "На оскорбления и спам жалуйтесь.", "Report insults and spam.")
+                                else tr("Пікір жазу үшін кіру керек. Қорлау мен спамға шағымданыңыз.", "Чтобы комментировать, нужно войти. На оскорбления и спам жалуйтесь.",
                                 "You need to sign in to comment. Report insults and spam."), color = c.muted, style = MaterialTheme.typography.labelSmall)
                         }
                     }

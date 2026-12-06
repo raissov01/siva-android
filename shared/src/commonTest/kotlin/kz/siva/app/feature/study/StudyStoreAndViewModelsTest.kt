@@ -28,7 +28,7 @@ class StudyStoreAndViewModelsTest {
     @AfterTest fun tearDown() { Dispatchers.resetMain() }
 
     private fun store(kv: MapSettings = MapSettings(), now: () -> Long = { t0 }) = StudyStore(kv, now)
-    private fun src() = SubjectSource { source }
+    private fun src(): SubjectSource = object : SubjectSource { override val timetable = source }
 
     /* ---------- store round trip ---------- */
 

@@ -18,7 +18,7 @@ data class Subject(val id: String, val name: String, val custom: Boolean, val sl
 data class TimetableRow(val name: String, val t: String, val end: String, val room: String, val kind: String, val wd: Int)
 
 /** where the timetable subjects come from; the app wires LocalRepository (read only), tests give a fake */
-fun interface SubjectSource {
+interface SubjectSource {
     val timetable: Flow<List<TimetableRow>>
 }
 

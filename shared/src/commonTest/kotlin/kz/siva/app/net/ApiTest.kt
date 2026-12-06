@@ -95,6 +95,20 @@ class ApiTest {
         assertNull(tokens.get())
     }
 
+    /** a 401 that is not the backend's «no session» (wrong password, wrong Platonus password, a proxy) keeps the session */
+    @Test fun otherUnauthorizedAnswersKeepTheSession() = runTest {
+        tokens.set("t")
+        for ((code, path) in listOf("invalid_credentials" to "/api/auth/email/login", "platonus_invalid" to "/api/auth/platonus/connect",
+            "telegram_expired" to "/api/auth/telegram", "bad_token" to "/api/quiz/live")) {
+            script.answer(401, """{"error":{"code":"$code","message":"m"}}""")
+            try { api.post(path); fail() } catch (e: ApiException) { assertEquals(401, e.status); assertEquals(code, e.code); assertTrue(!e.unauthorized) }
+            assertEquals("t", tokens.get(), code)
+        }
+        script.answer(401, "<html>401 Authorization Required</html>")
+        try { api.get("/api/me/inbox"); fail() } catch (e: ApiException) { assertEquals("http_401", e.code); assertTrue(!e.unauthorized) }
+        assertEquals("t", tokens.get())
+    }
+
     @Test fun nonJsonErrorFallsBack() = runTest {
         script.answer(502, "<html>bad gateway</html>")
         try { api.get("/api/content"); fail() } catch (e: ApiException) { assertEquals("http_502", e.code); assertTrue(e.message.contains("502")) }

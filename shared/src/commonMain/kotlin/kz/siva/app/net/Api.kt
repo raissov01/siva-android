@@ -29,7 +29,13 @@ interface TokenStore {
     [message] its kk/ru text, shown to the student as is. */
 class ApiException(val status: Int, val code: String, override val message: String) : Exception(message) {
     val offline get() = status == 0
-    val unauthorized get() = status == 401
+    /**
+     * The session is dead: a 401 with the backend's own code for it ([Api.SESSION_ENDED], auth.Need and the
+     * revoked-session path). Other 401s are ordinary errors: a wrong password at sign-in (invalid_credentials), a wrong
+     * Platonus password (platonus_invalid), an old Telegram sign-in (telegram_expired / telegram_invalid), a live quiz's
+     * bad_token, or a 401 without the backend's JSON (a proxy).
+     */
+    val unauthorized get() = status == 401 && code == Api.SESSION_ENDED
 }
 
 /** what the client needs from the app: where the API is and which language errors should come in */
@@ -87,9 +93,12 @@ class Api(private val tokens: TokenStore, private val env: ApiEnv, engine: HttpC
         val text = runCatching { res.bodyAsText() }.getOrDefault("")
         val status = res.status.value
         if (status in 200..299) return text
-        if (status == 401) tokens.set(null)
         val info = runCatching { ApiJson.decodeFromString(ErrorBody.serializer(), text).error }.getOrNull()
-        throw ApiException(status, info?.code?.ifBlank { null } ?: "http_$status", info?.message?.ifBlank { null } ?: fallback(status))
+        val e = ApiException(status, info?.code?.ifBlank { null } ?: "http_$status", info?.message?.ifBlank { null } ?: fallback(status))
+        // only the backend's «nobody is signed in» ends the session here; any other 401 is shown as an error. A session
+        // that died without saying so is still found by /api/me (AccountRepository.refreshMe: no user = signed out).
+        if (e.unauthorized) tokens.set(null)
+        throw e
     }
 
     private fun captureSession(res: HttpResponse) {
@@ -109,6 +118,8 @@ class Api(private val tokens: TokenStore, private val env: ApiEnv, engine: HttpC
 
     companion object {
         const val COOKIE = "sh_session"
+        /** the error code of the backend's 401 for a missing, expired or revoked session (httpx MsgAuth) */
+        const val SESSION_ENDED = "unauthorized"
         /** an absolute path of the API's own origin: one leading '/', no second '/' or '\\' right after it */
         fun isApiPath(path: String): Boolean = path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\")
     }

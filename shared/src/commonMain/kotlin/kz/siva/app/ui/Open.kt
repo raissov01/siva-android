@@ -62,6 +62,9 @@ object Opener {
             // every quiz page, its query included: QuizLinks decides native screen or site
             n == "quiz" -> quizTarget(WebRoutes.pathOf(v)) ?: web
             q.isNotEmpty() -> web
+            // «Студент ағыны» (view 'feed', the catalog's 'social' module) and one post ('feed:<id>' = /feed?id=<id>)
+            n == "feed" -> native(if (prm.isEmpty()) Routes.SOCIAL else Routes.socialPost(prm))
+            n == "foryou" && prm.isEmpty() -> native(Routes.FORYOU)
             // study tools (feature.study); «Файлдан оқу», /exam and the books tab stay on the site
             (n == "tools" || n == "materials") && prm.isEmpty() -> native(Routes.STUDY_TOOLS)
             n == "notes" -> native(if (prm.isEmpty()) Routes.NOTES else Routes.note(prm))

@@ -152,6 +152,8 @@ interface CacheDao {
     @Query("select * from cache where `key` = :key") suspend fun get(key: String): CacheBlob?
     @Upsert suspend fun put(b: CacheBlob)
     @Query("delete from cache") suspend fun clear()
+    /** every entry under one key prefix (a feature's own keys); `substr` so `_` / `%` in the prefix are literal */
+    @Query("delete from cache where substr(`key`, 1, length(:prefix)) = :prefix") suspend fun deletePrefix(prefix: String)
 }
 
 @ConstructedBy(SivaDbConstructor::class)

@@ -18,7 +18,7 @@ import kz.siva.app.platform.pad2
 import kz.siva.app.platform.urlDecode
 import kz.siva.app.platform.urlEncode
 
-/** Pure quiz helpers ported from the web (components/quiz/*.tsx, lib/quizhw.ts, lib/quiz-live.ts, lib/points.ts).
+/** Pure quiz helpers ported from the web (components/quiz/{answer,play,split-links}.tsx, lib/quizhw.ts, lib/quiz-live.ts, lib/points.ts).
     Grading is NOT here on purpose: the server grades every attempt against keys the client never receives. */
 object QuizLogic {
 

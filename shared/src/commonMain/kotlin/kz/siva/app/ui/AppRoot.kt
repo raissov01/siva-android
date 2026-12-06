@@ -80,6 +80,9 @@ import kz.siva.app.feature.study.NoteScreen
 import kz.siva.app.feature.study.NotesScreen
 import kz.siva.app.feature.study.ReviewScreen
 import kz.siva.app.feature.study.StudyToolsScreen
+import kz.siva.app.feature.social.ForYouScreen
+import kz.siva.app.feature.social.SocialFeedScreen
+import kz.siva.app.feature.social.SocialPostScreen
 import kz.siva.app.feature.grades.GpaSimScreen
 import kz.siva.app.feature.grades.GradesScreen
 import kz.siva.app.feature.grades.ROUTE_GPA_SIM
@@ -192,6 +195,12 @@ object Routes {
     const val FOCUS = "study/focus?s={s}"
     /** every native quiz page (feature.quiz): p = the site path, mapped to its screen by QuizLinks.match; flag quiz */
     const val QUIZ = "quiz?p={p}"
+    /* «Студент ағыны» (feature.social; view 'feed', site /feed): reachable when the catalog shows it, flag social_feed */
+    const val SOCIAL = "social"
+    /** one post with its comments (the site's /feed?id=<id>) */
+    const val SOCIAL_POST = "social/post?id={id}"
+    /** «Саған сай» (view 'foryou'); flag feed */
+    const val FORYOU = "foryou"
     const val WEB = "web?p={p}&t={t}"
 
     fun search(q: String = "") = "search?q=" + urlEncode(q)
@@ -199,6 +208,7 @@ object Routes {
     fun review(subject: String = "") = "study/review?s=" + urlEncode(subject)
     fun focus(subject: String = "") = "study/focus?s=" + urlEncode(subject)
     fun quiz(path: String) = "quiz?p=" + urlEncode(path)
+    fun socialPost(id: String) = "social/post?id=" + urlEncode(id)
     fun web(path: String, title: String = "") = webRoute(path, title)
 
     fun cafeMenu(id: Long) = "cafe/menu/$id"
@@ -331,6 +341,24 @@ fun AppRoot(startRoute: String? = null, vm: RootViewModel = koinViewModel()) {
                         /* ---- quizzes: one route, the site path decides the screen ---- */
                         composable(Routes.QUIZ, arguments = listOf(navArgument("p") { type = NavType.StringType; defaultValue = "/quiz" })) { e ->
                             gated(Routes.QUIZ, tr("Квиздер", "Квизы", "Quizzes")) { QuizHost(e.argString("p").orEmpty().ifEmpty { "/quiz" }, nav, signIn) }
+                        }
+                        /* ---- «Студент ағыны» and «Саған сай» ---- */
+                        val consent: () -> Unit = { nav.navigate(Routes.CONSENT) { launchSingleTop = true } }
+                        composable(Routes.SOCIAL) {
+                            gated(Routes.SOCIAL, tr("Студент ағыны", "Студенческая лента", "Student feed")) {
+                                SocialFeedScreen(onBack = back, onOpenPost = { id -> nav.navigate(Routes.socialPost(id)) }, onOpenWeb = webFrom(Routes.SOCIAL),
+                                    onSignIn = signIn, onConsent = consent)
+                            }
+                        }
+                        composable(Routes.SOCIAL_POST, arguments = listOf(navArgument("id") { type = NavType.StringType; defaultValue = "" })) { e ->
+                            gated(Routes.SOCIAL_POST, tr("Студент ағыны", "Студенческая лента", "Student feed")) {
+                                SocialPostScreen(e.argString("id").orEmpty(), onBack = back, onOpenWeb = webFrom(Routes.SOCIAL_POST), onSignIn = signIn, onConsent = consent)
+                            }
+                        }
+                        composable(Routes.FORYOU) {
+                            gated(Routes.FORYOU, tr("Саған сай", "Подобрано для тебя", "Picked for you")) {
+                                ForYouScreen(onBack = back, onOpenItem = { kind, id -> nav.openView("$kind:$id") }, onEditProfile = { nav.navigate(Routes.PROFILE) })
+                            }
                         }
                         /* ---- campus-life services ---- */
                         val campusOpen: (String) -> Unit = { r -> nav.navigate(r) }

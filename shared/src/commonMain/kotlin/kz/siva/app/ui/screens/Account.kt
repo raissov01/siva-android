@@ -58,6 +58,7 @@ import kz.siva.app.feature.quiz.LiveIdentityStore
 import kz.siva.app.feature.timetable.TimetableRepository
 import kz.siva.app.logic.StaticData
 import kz.siva.app.net.ApiException
+import kz.siva.app.feature.social.SocialRepository
 import kz.siva.app.ui.Routes
 import kz.siva.app.ui.components.BtnKind
 import kz.siva.app.ui.components.Chip
@@ -79,6 +80,7 @@ class AccountViewModel(
     private val officialTt: TimetableRepository,
     private val grades: GradesStore,
     private val liveIds: LiveIdentityStore,
+    private val social: SocialRepository,
 ) : ViewModel() {
     val me = account.me
     val signedIn = account.signedIn
@@ -90,11 +92,12 @@ class AccountViewModel(
     /**
      * signed out: the group / official timetable, the grades and the quiz live-room identities go too. The AI chat
      * history stays, as on the site; so do notes, cards, review and focus logs (device-only on the site as well). The
-     * campus services and the other quiz screens keep nothing on the device.
+     * campus services and the other quiz screens keep nothing on the device. «Студент ағыны» forgets its kept feed
+     * pages, topics, probe and the «Саған сай» seen marks.
      */
     fun logout(all: Boolean = false) = act { try { account.logout(all) } finally { clearFeatureData() } }
     fun delete(done: () -> Unit) = act { account.deleteAccount(); clearFeatureData(); local.wipe(); settings.clearAll(); done() }
-    private fun clearFeatureData() { officialTt.clear(); grades.clearAll(); liveIds.clear() }
+    private fun clearFeatureData() { officialTt.clear(); grades.clearAll(); liveIds.clear(); social.clear() }
     fun refresh() = viewModelScope.launch { if (account.signedIn.value) runCatching { account.refreshMe() } }
 
     /** spec + course live on the device (like the web profile); faculty/course also go to the account when signed in */

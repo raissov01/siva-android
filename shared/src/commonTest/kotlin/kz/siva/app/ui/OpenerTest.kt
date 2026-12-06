@@ -136,6 +136,40 @@ class OpenerTest {
         for (r in listOf(Routes.STUDY_TOOLS, Routes.NOTES, Routes.note("a"), Routes.CARDS, Routes.review())) assertEquals(null, flagOfRoute(r), r)
     }
 
+    /** feature.social: the catalog's «Студент ағыны» (module 'social', view 'feed'), one post, «Саған сай» */
+    @Test fun socialViewsOpenNatively() {
+        assertEquals(native(Routes.SOCIAL), Opener.target("feed"))
+        assertEquals(native(Routes.SOCIAL), Opener.targetOf(Nav.moduleById("social")!!))
+        assertEquals(native(Routes.socialPost("3f2a")), Opener.target("feed:3f2a"))
+        assertEquals("social/post?id=a%2Bb", Routes.socialPost("a+b"))
+        assertEquals(native(Routes.FORYOU), Opener.target("foryou"))
+        assertEquals(native(Routes.FORYOU), Opener.targetOf(Nav.moduleById("foryou")!!))
+        // a feed filter the native screen does not take stays on the site
+        assertEquals(OpenTarget.Web("/feed?topic=qa"), Opener.target("feed?topic=qa"))
+        // what «Саған сай» hands to onOpenItem(kind, id) opens the native detail screen
+        for (k in listOf("opp", "job", "event")) assertEquals(native(Routes.detail("$k:x1")), Opener.target("$k:x1"), k)
+    }
+
+    /** the feed routes sit behind social_feed (on unless the config says false, like the catalog's probe); «Саған сай» behind feed */
+    @Test fun socialRoutesAreGated() {
+        for (r in listOf(Routes.SOCIAL, Routes.SOCIAL_POST, Routes.socialPost("p1"))) {
+            assertEquals("social_feed", flagOfRoute(r), r)
+            assertEquals(Gate.OFF, gateOf(mapOf("social_feed" to false), "social_feed"), r)
+            assertEquals(Gate.OPEN, gateOf(mapOf("social_feed" to true), "social_feed"), r)
+        }
+        // a config without the switch: the catalog shows the module (social_feed != false), so the screen opens too
+        assertEquals(Gate.OPEN, gateOf(mapOf("cafe" to true), "social_feed"))
+        assertEquals("feed", flagOfRoute(Routes.FORYOU))
+        assertEquals(Gate.OFF, gateOf(mapOf("feed" to false), "feed"))
+        assertEquals(Gate.OFF, gateOf(mapOf("cafe" to true), "feed"))
+        assertEquals(Gate.OPEN, gateOf(mapOf("feed" to true), "feed"))
+        // the catalog: «Саған сай» needs feed; «Студент ағыны» needs the topics probe (NavCtx.social)
+        val on = Nav.NavCtx(features = mapOf("feed" to true, "social_feed" to true), social = true)
+        assertTrue(Nav.moduleOn(Nav.moduleById("foryou")!!, on) && Nav.moduleOn(Nav.moduleById("social")!!, on))
+        val off = Nav.NavCtx(features = mapOf("feed" to false, "social_feed" to true), social = false)
+        assertTrue(!Nav.moduleOn(Nav.moduleById("foryou")!!, off) && !Nav.moduleOn(Nav.moduleById("social")!!, off))
+    }
+
     @Test fun gradesLinksBecomeAppRoutes() {
         assertEquals(Routes.GPA, gradesLink(kz.siva.app.feature.grades.ROUTE_GPA_SIM))
         assertEquals(Routes.SESSION_CALC, gradesLink(kz.siva.app.feature.grades.ROUTE_SESSION_CALC))
@@ -199,7 +233,6 @@ class OpenerTest {
         assertEquals(OpenTarget.Web("/grades?t=platonus"), Opener.target("grades?t=platonus"))
         assertEquals(OpenTarget.Web("/map/near"), Opener.target("map:near"))
         assertEquals(OpenTarget.Web("/exam"), Opener.target("exam"))
-        assertEquals(OpenTarget.Web("/feed"), Opener.target("feed"))
         assertEquals(OpenTarget.Web("/profile"), Opener.targetOf(Nav.moduleById("verify")!!))
     }
 
@@ -235,6 +268,13 @@ class HandoffTest {
         assertEquals(native(CampusRoutes.market("7")), Opener.handoff("/market/7", CampusRoutes.QA))
         assertEquals(native(Routes.note("n1")), Opener.handoff("/notes?id=n1", CampusRoutes.QA))
         assertEquals(OpenTarget.Tab("ai"), Opener.handoff("/ai", CampusRoutes.CAMPUS))
+        // the site's feed addresses, from any other screen (a link in a Q&A answer, a notification page)
+        assertEquals(native(Routes.SOCIAL), Opener.handoff("/feed", CampusRoutes.QA))
+        assertEquals(native(Routes.socialPost("7d1e")), Opener.handoff("/feed?id=7d1e", CampusRoutes.QA))
+        assertEquals(native(Routes.FORYOU), Opener.handoff("/foryou", CampusRoutes.CAMPUS))
+        // what the feed hands over: the privacy settings stay on the site, an item of «Саған сай» is the native detail
+        assertEquals(OpenTarget.Web("/settings?s=privacy"), Opener.handoff("/settings?s=privacy", Routes.SOCIAL))
+        assertEquals(native(Routes.detail("job:j1")), Opener.handoff("/job/j1", Routes.FORYOU))
     }
 
     @Test fun ownFamilyAndUnknownPagesStayOnTheSite() {
@@ -258,6 +298,8 @@ class HandoffTest {
     @Test fun pathsOfTheSite() {
         assertEquals(native(Routes.review("s1")), Opener.targetOfPath("/review?id=s1"))
         assertEquals(native(Routes.quiz("/quiz/join?code=123456")), Opener.targetOfPath("/quiz/join?code=123456#x"))
+        assertEquals(native(Routes.socialPost("ab-12")), Opener.targetOfPath("/feed?id=ab-12"))
+        assertEquals(native(Routes.SOCIAL), Opener.targetOfPath("/feed"))
         assertEquals(null, Opener.targetOfPath("/no/such/page"))
     }
 }

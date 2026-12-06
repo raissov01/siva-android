@@ -21,8 +21,16 @@ enum class Gate { OPEN, OFF }
  * switch off or missing -> «not available». No config yet (no features at all, e.g. the first start offline) -> the
  * screen, which handles a failing server itself.
  */
-fun gateOf(features: Map<String, Boolean>, flag: String): Gate =
-    if (features.isEmpty() || features[flag] == true) Gate.OPEN else Gate.OFF
+fun gateOf(features: Map<String, Boolean>, flag: String): Gate = when {
+    features.isEmpty() -> Gate.OPEN
+    flag in DEFAULT_ON -> if (features[flag] == false) Gate.OFF else Gate.OPEN
+    else -> if (features[flag] == true) Gate.OPEN else Gate.OFF
+}
+
+/** switches the site reads as on unless the config says false: `social_feed` (lib/social-api.ts; the catalog's probe in
+    CatalogViewModel and SocialConfig.parse read it the same way). A 404 of /api/social/topics is the feature's own
+    «not available» state, shown by its screens. */
+val DEFAULT_ON = setOf("social_feed")
 
 /**
  * The FEATURE_* switch (from /api/config) a native route sits behind, null when it has none. Pure; the NavHost wraps
@@ -39,6 +47,8 @@ fun flagOfRoute(route: String): String? = when (route.substringBefore('?')) {
     CampusRoutes.MENTORS.substringBefore('?') -> "mentors"
     CampusRoutes.SURVEYS.substringBefore('?') -> "surveys"
     CampusRoutes.CAMPUS.substringBefore('?') -> "campus"
+    Routes.SOCIAL, Routes.SOCIAL_POST.substringBefore('?') -> "social_feed"
+    Routes.FORYOU -> "feed"
     else -> null
 }
 

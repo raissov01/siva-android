@@ -16,9 +16,30 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
+      # nativeruntime-dist-compat and the other test dependencies are resolved by Gradle into ~/.gradle (configuration
+      # time); setup-gradle only writes its cache on the default branch, so every agent-* run fetched them from Maven
+      # Central again. Let every branch save it.
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      # Robolectric itself fetches the android-all-instrumented jars from Maven Central at test time into ~/.m2
+      # (outside the Gradle cache); Central answers HTTP 429 to busy runners, so keep them between runs.
+      # restore + save (always) so a run that downloaded them keeps them even when a test fails.
+      - name: Restore Robolectric jars
+        id: robolectric-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-${{ runner.os }}-
       - name: Unit tests + debug APK
         run: ./gradlew :shared:testDebugUnitTest :androidApp:assembleDebug --stacktrace
+      - name: Save Robolectric jars
+        if: always() && steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
       - uses: actions/upload-artifact@v4
         with:
           name: siva-android-debug-apk

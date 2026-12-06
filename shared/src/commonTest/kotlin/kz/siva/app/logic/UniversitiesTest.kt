@@ -3,6 +3,7 @@ package kz.siva.app.logic
 import kz.siva.app.feature.campus.CampusRoutes
 import kz.siva.app.ui.Routes
 import kz.siva.app.ui.screens.profilePatch
+import kz.siva.app.ui.screens.ProfileForm
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -30,17 +31,25 @@ class UniversitiesTest {
     }
 
     @Test
-    fun profileSaveSendsTheUniversityLikeTheSiteSync() {
-        val p = profilePatch(" Айгерім ", "it", 2, "astana", Universities.SEIFULLIN)
+    fun profileSaveSendsOnlyWhatTheEditChanged() {
+        val was = ProfileForm(" Айгерім ", "it", 2, "astana")
+        // the campus lock: only the university picked, the rest untouched -> faculty, city, name, course not sent
+        assertEquals(mapOf<String, Any?>("university" to Universities.SEIFULLIN), profilePatch(was, was, Universities.SEIFULLIN))
+        // a blank form saved with nothing changed sends nothing (the account keeps what the site set)
+        assertTrue(profilePatch(ProfileForm(), ProfileForm(), null).isEmpty())
+        // changed fields go, in the site's values
+        val p = profilePatch(ProfileForm(), was, null)
         assertEquals("Айгерім", p["name"])
         assertEquals(2, p["course"])
         assertEquals("Ақпараттық жүйелер", p["faculty"])
         assertEquals("Астана", p["city"])
-        assertEquals(Universities.SEIFULLIN, p["university"])
-        // not changed: not sent, so the account keeps it
-        assertFalse("university" in profilePatch("", "", 0, "", null))
-        assertFalse("university" in profilePatch("", "", 0, "", "  "))
-        assertEquals(null, profilePatch("", "", 0, "", null)["course"])
+        assertFalse("university" in p)
+        // a field the student cleared goes as null (the handler clears it); the others stay out
+        val cleared = profilePatch(was, was.copy(city = ""), null)
+        assertEquals(mapOf<String, Any?>("city" to null), cleared)
+        // the university: not changed (null or blank) is not sent
+        assertFalse("university" in profilePatch(was, was, null))
+        assertFalse("university" in profilePatch(was, was, "  "))
     }
 
     @Test

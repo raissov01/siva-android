@@ -104,10 +104,10 @@ class AccountViewModel(
      * null = not changed. It exists only in the account, so it is sent only when signed in with consent.
      */
     fun saveProfile(name: String, spec: String, course: Int, city: String = settings.value.city, university: String? = null) {
+        val before = settings.value.let { ProfileForm(it.name, it.spec, it.course, it.city) }
         settings.update { it.copy(name = name.trim().take(80), spec = spec, course = course, city = city) }
-        if (account.signedIn.value && me.value?.needsConsent == false) act {
-            account.patch(profilePatch(name, spec, course, city, university))
-        }
+        val body = profilePatch(before, ProfileForm(name, spec, course, city), university)
+        if (body.isNotEmpty() && account.signedIn.value && me.value?.needsConsent == false) act { account.patch(body) }
     }
 
     /** GET /api/me/export (the site's «Деректерімді жүктеу»): the JSON goes to the phone's share sheet */
@@ -123,15 +123,27 @@ class AccountViewModel(
     }
 }
 
+/** the profile fields of the app's own form (Prefs: name, the SPECS key, course, the CITIES key) */
+data class ProfileForm(val name: String = "", val spec: String = "", val course: Int = 0, val city: String = "")
+
+private fun ProfileForm.nameValue() = name.trim().take(80).ifEmpty { null }
+private fun ProfileForm.courseValue() = course.takeIf { it in 1..6 }
+private fun ProfileForm.facultyValue() = StaticData.SPECS.firstOrNull { it.first == spec }?.second?.kk
+private fun ProfileForm.cityValue() = StaticData.city(city)?.takeIf { city != "other" && city != "remote" }?.kk
+
 /**
- * The PATCH /api/me body of a profile save (the site's syncProfile: name, faculty, course, city, university). A
- * university outside the site's list is still accepted when it is the one the account already has (older free text).
+ * The PATCH /api/me body of a profile save: ONLY the fields this edit changed ([before] = the form as it opened,
+ * [after] = as saved). The handler (backend me.patch) updates exactly the keys in the body: an absent key keeps the
+ * account's value, null or "" clears it. So a field the student did not touch here never reaches the server, and a
+ * faculty or city set on the site survives a save of the university alone (the campus lock's profile?f=university).
+ * A field changed to nothing is sent as null: the student cleared it. [university]: the new one, null = not changed;
+ * a university outside the site's list is still accepted when it is the one the account already has (older free text).
  */
-internal fun profilePatch(name: String, spec: String, course: Int, city: String, university: String?): Map<String, Any?> = buildMap {
-    put("name", name.trim().take(80).ifEmpty { null })
-    put("course", course.takeIf { it in 1..6 })
-    put("faculty", StaticData.SPECS.firstOrNull { it.first == spec }?.second?.kk)
-    put("city", StaticData.city(city)?.takeIf { city != "other" && city != "remote" }?.kk)
+internal fun profilePatch(before: ProfileForm, after: ProfileForm, university: String?): Map<String, Any?> = buildMap {
+    if (after.nameValue() != before.nameValue()) put("name", after.nameValue())
+    if (after.courseValue() != before.courseValue()) put("course", after.courseValue())
+    if (after.facultyValue() != before.facultyValue()) put("faculty", after.facultyValue())
+    if (after.cityValue() != before.cityValue()) put("city", after.cityValue())
     university?.trim()?.takeIf { it.isNotEmpty() }?.let { put("university", it.take(120)) }
 }
 
@@ -197,6 +209,9 @@ fun ProfileScreen(nav: NavController, field: String = "", vm: AccountViewModel =
     val s by vm.settings.state.collectAsStateWithLifecycle()
     val saved by vm.saved.collectAsStateWithLifecycle(emptyList())
     val err by vm.error.collectAsStateWithLifecycle()
+    // the account as the server has it now (a field may have been changed on the site): the university shown and
+    // compared on save is the current one; the save itself sends only what this edit changed (profilePatch)
+    LaunchedEffect(Unit) { vm.refresh() }
     // f=university (the campus and market locks): straight into editing, with the university list open
     var editing by remember { mutableStateOf(field == "university") }
     var picking by remember { mutableStateOf(field == "university") }

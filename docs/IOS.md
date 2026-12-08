@@ -14,6 +14,22 @@ compiled there.
    `.github/workflows/ios.yml` cloud builds.
 4. Still missing on iOS (phase 3): the native map view (MapLibre iOS), QR image, calendar via EventKit, push (APNs).
 
+## TestFlight upload
+
+Prerequisites: Apple Developer Program, bundle id `kz.siva.app` registered, and the app record «SIVA» created in
+App Store Connect **first** (an upload without it is rejected). An App Store Connect API key (role App Manager or
+Admin) gives Key ID, Issuer ID and the `.p8` file. The build number (`CFBundleVersion`) must be higher than any
+earlier upload.
+
+- **CI (manual):** Actions, workflow `testflight`, Run workflow, set `build_number`. Repository secrets:
+  `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the whole `.p8` text), `APPLE_TEAM_ID`. Nothing is kept as an artifact
+  (the repo is public); the build goes straight to App Store Connect and appears in TestFlight after processing.
+- **On a Mac:** `ASC_KEY_ID=... ASC_ISSUER_ID=... ASC_KEY_PATH=~/keys/AuthKey_XXXX.p8 APPLE_TEAM_ID=... BUILD_NUMBER=2 tools/testflight-mac.sh`
+  (output under `OUT`, default `./build/testflight`).
+
+A Release build always talks to https://studenthub.studywithraissov.com: `SivaDebug` is `NO`, the launch hook needs a
+debug framework, and the Settings API override applies only when `AppEnv.debug` is true.
+
 ## Debug launch hook (simulator QA)
 
 `simctl` cannot tap, so a **Debug** build reads a few launch arguments

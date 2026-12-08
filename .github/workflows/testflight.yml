@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       build_number:
-        description: "CFBundleVersion (must be higher than the last upload)"
-        required: true
-        default: ${{ github.run_number }}
+        description: "CFBundleVersion, higher than the last upload (empty: the run number)"
+        required: false
+        default: ""
 concurrency:
   group: testflight
   cancel-in-progress: false
@@ -19,7 +19,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 90
     env:
-      BUILD_NUMBER: ${{ inputs.build_number }}
+      BUILD_NUMBER: ${{ inputs.build_number || github.run_number }}
       # the optimised (Release) Kotlin/Native link runs out of the 2 GB heap gradle.properties gives the laptop;
       # xcodebuild passes the environment (JAVA_HOME from setup-java, GRADLE_OPTS) to the Gradle build phase
       GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx5g\ -XX:MaxMetaspaceSize=1g\ -Dfile.encoding=UTF-8

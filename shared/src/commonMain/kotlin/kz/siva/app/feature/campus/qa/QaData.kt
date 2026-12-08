@@ -68,12 +68,13 @@ fun parseQaRoute(prm: String?): QaRoute {
 
 /** «#Туынды, емтихан» -> [туынды, емтихан]; null when a tag is invalid or there are more than five */
 fun parseTags(s: String): List<String>? {
-    val ok = Regex("^[\\p{L}\\p{N}+#-]{2,24}$")
+    // no regex: Kotlin/Native rejects the \p{L}\p{N} class the JVM accepts (PatternSyntaxException on iOS)
+    fun ok(t: String) = t.length in 2..24 && t.all { it.isLetterOrDigit() || it == '+' || it == '#' || it == '-' }
     val out = ArrayList<String>()
-    for (raw in s.split(Regex("[,\\s]+"))) {
+    for (raw in s.split(',', ' ', '\t', '\n', '\r')) {
         val t = raw.trim().removePrefix("#").lowercase()
         if (t.isEmpty()) continue
-        if (!ok.matches(t)) return null
+        if (!ok(t)) return null
         if (t !in out) out += t
     }
     return if (out.size > QaLimits.TAGS) null else out
